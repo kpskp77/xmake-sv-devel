@@ -1,0 +1,180 @@
+# xmake-sv
+
+SystemVerilog package management and simulation for [xmake](https://xmake.io), implemented as a native xmake addon.
+
+`xmake-sv` teaches xmake how to build and run a simulation from SystemVerilog sources, and it treats the SystemVerilog IP you depend on as xmake packages: `add_requires()` resolves, installs and locks the IP, and the addon automatically collects its sources, include directories and defines.
+
+- one rule: `add_rules("@addon/sv/binary")`
+- IP packages are compiled in automatically, no manual `add_files()` of dependency sources
+- backends: [Icarus Verilog](http://iverilog.icarus.com/) and [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`)
+- `xmake run` passes plusargs and command line arguments to the simulation
+- generates a file list (`.f`) for other simulators and tools
+- IP source lists are declared by a small `sv.lua` manifest, or discovered by scanning the package
+
+## Requirements
+
+| tool | version |
+| --- | --- |
+| xmake | >= 3.0 (tested with 3.1.2) |
+| iverilog backend | Icarus Verilog >= 11 |
+| verilator backend | Verilator >= 5.0 (`--binary` and `--timing`) |
+
+The simulators can come from `PATH` or from xmake packages (`add_requires("iverilog")`, `add_requires("verilator")`).
+
+## Install
+
+```console
+$ git clone https://github.com/kpskp77/xmake-sv.git
+$ xmake addon --install xmake-sv
+$ xmake addon --list
+```
+
+The addon is installed into the xmake global directory (`~/.xmake/addons/sv`), so it can be used from any project.
+
+To pin the addon for a project (optional, requires an addon repository), add:
+
+```lua
+add_addons("sv")
+```
+
+## Quick start
+
+`xmake.lua`:
+
+```lua
+set_project("hello-sv")
+set_version("0.1.0")
+
+add_rules("@addon/sv/binary")
+
+package("svip_counter")
+    set_sourcedir(path.join(os.scriptdir(), "ip"))
+    on_install(function (package)
+        os.cp(path.join(os.scriptdir(), "ip", "*"), package:installdir())
+    end)
+package_end()
+
+add_requires("svip_counter")
+
+target("tb")
+    add_rules("@addon/sv/binary")
+    add_files("src/*.sv")
+    add_packages("svip_counter")
+    add_values("sv.top", "tb")
+    set_languages("v1800-2012")
+```
+
+```console
+$ xmake            # elaborates and builds the simulation
+$ xmake run tb     # runs it
+$ xmake run tb -- +EXTRA   # passes +EXTRA to the simulation
+```
+
+The IP package `svip_counter` is installed into the project's package directory, its `sv.lua` manifest tells the addon which sources, include directories and defines to use, and the counter module is compiled into `tb` together with `src/tb.sv`.
+
+## IP package convention
+
+An IP package exposes its SystemVerilog sources by convention.
+
+### `sv.lua` manifest
+
+If the package installdir contains `sv.lua`, it is authoritative:
+
+```lua
+-- ip/sv.lua
+return {
+    -- sources, relative to the installdir
+    files       = {"rtl/**.sv", "rtl/**.svh"},
+    -- include directories, relative to the installdir
+    includedirs = {"rtl/include"},
+    -- defines exported to the consumer target
+    defines     = {"COUNTER_WIDTH=4"}
+}
+```
+
+`sv.lua` is data, not code: the table is loaded in the sandbox, so it must not call any function. A leading `return` and comments are both fine.
+
+### Fallback: scan the package
+
+If there is no `sv.lua`, the addon scans the installdir for `**.sv`, `**.v`, `**.svh` and `**.vh`, adds all source files and the directories of all header files, and skips the usual test/doc directories (`test`, `tb`, `sim`, `example`, ...) and testbench file names (`tb_*`, `*_tb.sv`, ...). The addon prints a warning, because an explicit manifest is always better.
+
+A manifest is also the only way to export defines and additional include directories.
+
+## Values
+
+| value | default | description |
+| --- | --- | --- |
+| `sv.backend` | `iverilog` | simulator backend: `iverilog` or `verilator` |
+| `sv.top` | - | top module; required by verilator, optional `-s` for iverilog |
+| `sv.flags` | - | extra flags for the simulator, values can be added multiple times |
+| `sv.plusargs` | - | plusargs passed to `xmake run` before the CLI arguments |
+| `sv.timing` | `true` | pass `--timing` to verilator (needed for `#delays`) |
+| `sv.filelist` | `true` | generate `<target>.f` in the target autogen directory |
+
+`iverilog.flags` and `verilator.flags` are also accepted, so flags can be set for the backend independently of `sv.backend`.
+
+```lua
+target("tb")
+    add_rules("@addon/sv/binary")
+    add_files("src/*.sv")
+    add_packages("svip_counter", "uvm")
+    add_values("sv.backend", "verilator")
+    add_values("sv.top", "tb")
+    add_values("sv.plusargs", "+VERBOSE")
+    add_values("verilator.flags", "--trace-vcd")
+```
+
+Language selection uses `set_languages("v1800-2012")`; when no language is set, `v1800-2012` is used. Defines and include directories set with `add_defines()` / `add_includedirs()` on the target are passed to the simulator as well, and so are the ones exported by the IP packages.
+
+## Toolchain selection
+
+The rule sets the toolchain automatically:
+
+- `iverilog` or `verilator` from `PATH`
+- `iverilog@iverilog` / `verilator@verilator` if the target requires the package with the same name (`add_requires("iverilog")`)
+
+If a target already declares a toolchain (`set_toolchains(...)`), the addon does not touch it.
+
+## File list
+
+For every target a file list is generated, which can be consumed by other simulators, linters or synthesis tools:
+
+```console
+$ cat build/.gens/tb/linux/x86_64/release/sv/tb.f
+// generated by xmake-sv, do not edit
++incdir+/path/to/ip/rtl/include
++define+COUNTER_WIDTH=4
+/path/to/ip/rtl/counter.sv
+/path/to/project/src/tb.sv
+```
+
+Disable it with `add_values("sv.filelist", false)`.
+
+## Development
+
+```console
+$ xmake l tests/run.lua
+```
+
+The tests install the addon into a temporary xmake global directory, copy every fixture project into a temporary directory, and check both backends, the manifest, the fallback scan, plusargs and the file list. Nothing outside the temporary directory is touched.
+
+Layout:
+
+```console
+addon.lua                 the addon manifest
+rules/sv/xmake.lua        the rule("@addon/sv/binary")
+modules/sv/manifest.lua   sv.lua loading and fallback scan
+modules/sv/sim.lua        dependency collection, build and run
+tests/                    test runner and fixture projects
+```
+
+## Limitations
+
+- only simulation is supported; synthesis flows are not
+- verilator support uses `--binary`, so a C++ toolchain must be available
+- IP sources are compiled once per target, there is no shared IP object cache yet
+- no VCS / Questa / Xcelium backends yet
+
+## License
+
+Apache-2.0
