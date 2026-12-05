@@ -98,12 +98,17 @@ function _expand(dir, patterns)
 end
 
 -- classify the given files into sources and header directories
-function _classify(files, installdir)
+--
+-- @param files       the files to classify
+-- @param installdir  the installdir of the package
+-- @param filter      whether to skip the test/doc files (for the fallback scan)
+--
+function _classify(files, installdir, filter)
     local sources = {}
     local incdirs = {}
     local seen = hashset.new()
     for _, file in ipairs(files) do
-        if os.isfile(file) and not _is_skipped(file, installdir) then
+        if os.isfile(file) and (not filter or not _is_skipped(file, installdir)) then
             local ext = path.extension(file):lower()
             if _SOURCE_SET:has(ext) then
                 local key = file:lower()
@@ -126,7 +131,7 @@ function _scan(installdir)
     for _, pattern in ipairs({"**.sv", "**.v", "**.svh", "**.vh"}) do
         table.join2(files, os.files(path.join(installdir, pattern)))
     end
-    return _classify(files, installdir)
+    return _classify(files, installdir, true)
 end
 
 -- load the manifest of the given package,
@@ -171,7 +176,7 @@ function load(package)
             raise("invalid systemverilog manifest %s: %s", manifestfile, tostring(errors or "expect a lua table"))
         end
         manifest = true
-        files, incdirs = _classify(_expand(installdir, info.files), installdir)
+        files, incdirs = _classify(_expand(installdir, info.files), installdir, false)
         table.join2(incdirs, _expand(installdir, info.includedirs))
         incdirs = table.unique(incdirs)
         defines = {}

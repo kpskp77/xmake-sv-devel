@@ -173,6 +173,7 @@ tests/                    test runner and fixture projects
 - only simulation is supported; synthesis flows are not
 - verilator support uses `--binary`, so a C++ toolchain must be available
 - IP sources are compiled once per target, there is no shared IP object cache yet
+- only packages added directly to the target are scanned, transitive package dependencies are not yet
 - no VCS / Questa / Xcelium backends yet
 
 ## License

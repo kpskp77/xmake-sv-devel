@@ -173,6 +173,7 @@ tests/                    测试脚本与 fixture 工程
 - 只支持仿真，暂不支持综合流程
 - verilator 后端使用 `--binary`，因此需要可用的 C++ 工具链
 - IP 源码对每个 target 各编译一次，暂无共享的 IP 编译缓存
+- 目前只扫描直接添加到 target 上的包，暂不支持包的传递依赖
 - 暂不支持 VCS / Questa / Xcelium 后端
 
 ## 许可证
