@@ -14,7 +14,7 @@ end)
 add_requires("svip_counter_scan")
 
 target("tb", function()
-  add_rules("@addon/sv/binary")
+  add_rules("@addon/sv-devel/binary")
   add_files("src/tb.sv")
   add_packages("svip_counter_scan")
   add_values("sv.top", "tb")

@@ -14,7 +14,7 @@
 --
 -- @file        addon.lua
 
-addon("sv", function()
+addon("sv-devel", function()
   set_homepage("https://github.com/kpskp77/xmake-sv-devel")
   set_description("SystemVerilog package management and simulation with iverilog/verilator.")
   set_license("Apache-2.0")
