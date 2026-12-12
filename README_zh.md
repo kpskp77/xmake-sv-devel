@@ -15,7 +15,7 @@
 
 | 工具 | 版本 |
 | --- | --- |
-| xmake | >= 3.0（已在 3.1.2 上验证） |
+| xmake | >= 3.1.2（addon 自 3.1.1 起支持） |
 | iverilog 后端 | Icarus Verilog >= 11 |
 | verilator 后端 | Verilator >= 5.0（需要 `--binary` 与 `--timing`） |
 

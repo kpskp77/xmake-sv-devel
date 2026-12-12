@@ -15,7 +15,7 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 
 | tool | version |
 | --- | --- |
-| xmake | >= 3.0 (tested with 3.1.2) |
+| xmake | >= 3.1.2 (addons were introduced in 3.1.1) |
 | iverilog backend | Icarus Verilog >= 11 |
 | verilator backend | Verilator >= 5.0 (`--binary` and `--timing`) |
 

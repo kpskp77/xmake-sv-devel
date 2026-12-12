@@ -5,4 +5,4 @@
 --
 set_project("xmake-sv")
 set_version("0.1.0")
-set_xmakever("3.0.0")
+set_xmakever("3.1.2")
