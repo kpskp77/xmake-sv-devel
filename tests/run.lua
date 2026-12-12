@@ -27,53 +27,63 @@ local rootdir = path.directory(scriptdir)
 local projectsdir = path.join(scriptdir, "projects")
 
 -- use an isolated global dir, e.g. for addons and packages
-local tmpdir = path.join(os.tmpdir(), "xmake-sv-test", tostring(os.time()) .. "-" .. tostring(math.random(100000)))
+local tmpdir = path.join(
+  os.tmpdir(),
+  "xmake-sv-test",
+  tostring(os.time()) .. "-" .. tostring(math.random(100000))
+)
 local globaldir = path.join(tmpdir, "global")
 
 function _xmake(args, dir)
-    local envs = {XMAKE_GLOBALDIR = globaldir}
-    return os.iorunv("xmake", args, {curdir = dir, envs = envs})
+  local envs = { XMAKE_GLOBALDIR = globaldir }
+  return os.iorunv("xmake", args, { curdir = dir, envs = envs })
 end
 
 function _run_case(case)
-    local dir = path.join(tmpdir, "cases", case.name)
-    print("==> %s", case.name)
+  local dir = path.join(tmpdir, "cases", case.name)
+  print("==> %s", case.name)
 
-    os.mkdir(dir)
-    os.cp(path.join(projectsdir, case.name, "*"), dir)
+  os.mkdir(dir)
+  os.cp(path.join(projectsdir, case.name, "*"), dir)
 
-    _xmake({"f", "-y", "-c"}, dir)
-    _xmake({"build", "-y"}, dir)
+  _xmake({ "f", "-y", "-c" }, dir)
+  _xmake({ "build", "-y" }, dir)
 
-    local out = _xmake({"run", "-y", "tb"}, dir)
-    assert(out:find("counter_tb: done", 1, true), case.name .. ": the simulation did not finish successfully:\n" .. out)
+  local out = _xmake({ "run", "-y", "tb" }, dir)
+  assert(
+    out:find("counter_tb: done", 1, true),
+    case.name .. ": the simulation did not finish successfully:\n" .. out
+  )
 
-    if case.plusargs then
-        out = _xmake({"run", "-y", "tb", "--", "+EXTRA"}, dir)
-        assert(out:find("counter_tb: extra", 1, true), case.name .. ": the plusargs were not passed to the simulation:\n" .. out)
-    end
+  if case.plusargs then
+    out = _xmake({ "run", "-y", "tb", "--", "+EXTRA" }, dir)
+    assert(
+      out:find("counter_tb: extra", 1, true),
+      case.name .. ": the plusargs were not passed to the simulation:\n" .. out
+    )
+  end
 
-    local filelists = os.files(path.join(dir, "build", "**", "tb.f"))
-    assert(#filelists > 0, case.name .. ": the file list was not generated")
+  local filelists = os.files(path.join(dir, "build", "**", "tb.f"))
+  assert(#filelists > 0, case.name .. ": the file list was not generated")
 
-    print("    ok")
+  print("    ok")
 end
 
 function main()
-    os.tryrm(tmpdir)
-    print("==> install addon to %s", globaldir)
-    _xmake({"addon", "--install", "-y", rootdir}, rootdir)
-    print("    ok")
+  os.tryrm(tmpdir)
+  print("==> install addon to %s", globaldir)
+  _xmake({ "addon", "--install", "-y", rootdir }, rootdir)
+  print("    ok")
 
-    local cases = {
-        {name = "basic", plusargs = true},
-        {name = "verilator", plusargs = true},
-        {name = "scan", plusargs = false}
-    }
-    for _, case in ipairs(cases) do
-        _run_case(case)
-    end
+  local cases = {
+    { name = "basic", plusargs = true },
+    { name = "verilator", plusargs = true },
+    { name = "scan", plusargs = false },
+  }
+  for _, case in ipairs(cases) do
+    _run_case(case)
+  end
 
-    os.tryrm(tmpdir)
-    print("all tests passed!")
+  os.tryrm(tmpdir)
+  print("all tests passed!")
 end

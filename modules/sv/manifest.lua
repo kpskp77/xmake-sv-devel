@@ -34,23 +34,37 @@
 import("core.base.hashset")
 
 -- the file extensions we handle
-local _SOURCE_EXTS = {".sv", ".v"}
-local _HEADER_EXTS = {".svh", ".vh"}
+local _SOURCE_EXTS = { ".sv", ".v" }
+local _HEADER_EXTS = { ".svh", ".vh" }
 
 -- the directories which never contain synthesisable ip sources
-local _SKIP_DIRS = hashset.of("test", "tests", "tb", "testbench", "testbenches",
-                              "sim", "sims", "verif", "verification",
-                              "example", "examples", "doc", "docs", "bench", "benches")
+local _SKIP_DIRS = hashset.of(
+  "test",
+  "tests",
+  "tb",
+  "testbench",
+  "testbenches",
+  "sim",
+  "sims",
+  "verif",
+  "verification",
+  "example",
+  "examples",
+  "doc",
+  "docs",
+  "bench",
+  "benches"
+)
 
 -- the file name patterns which look like testbenches
-local _SKIP_BASENAMES = {"^tb_", "^tb%.", "_tb%.", "_tb$", "^test_", "_test%.", "_test$"}
+local _SKIP_BASENAMES = { "^tb_", "^tb%.", "_tb%.", "_tb$", "^test_", "_test%.", "_test$" }
 
 function _extset(exts)
-    local set = hashset.new()
-    for _, ext in ipairs(exts) do
-        set:insert(ext)
-    end
-    return set
+  local set = hashset.new()
+  for _, ext in ipairs(exts) do
+    set:insert(ext)
+  end
+  return set
 end
 
 local _SOURCE_SET = _extset(_SOURCE_EXTS)
@@ -58,43 +72,35 @@ local _HEADER_SET = _extset(_HEADER_EXTS)
 
 -- is the given path inside a directory which should be skipped?
 function _is_skipped(file, installdir)
-    local relative = file
-    if installdir and file:startswith(installdir) then
-        relative = file:sub(#installdir + 1)
-    end
-    for _, part in ipairs(path.split(relative)) do
-        if part ~= ".." and _SKIP_DIRS:has(part:lower()) then
-            return true
-        end
-    end
-    local basename = path.basename(file):lower()
-    for _, pattern in ipairs(_SKIP_BASENAMES) do
-        if basename:find(pattern) then
-            return true
-        end
-    end
-    return false
+  local relative = file
+  if installdir and file:startswith(installdir) then relative = file:sub(#installdir + 1) end
+  for _, part in ipairs(path.split(relative)) do
+    if part ~= ".." and _SKIP_DIRS:has(part:lower()) then return true end
+  end
+  local basename = path.basename(file):lower()
+  for _, pattern in ipairs(_SKIP_BASENAMES) do
+    if basename:find(pattern) then return true end
+  end
+  return false
 end
 
 -- make an absolute path from the given directory and possibly relative path
 function _absolute(dir, p)
-    if path.is_absolute(p) then
-        return path.normalize(p)
-    end
-    return path.normalize(path.join(dir, p))
+  if path.is_absolute(p) then return path.normalize(p) end
+  return path.normalize(path.join(dir, p))
 end
 
 -- expand the given patterns (globs or plain paths) in the given directory
 function _expand(dir, patterns)
-    local files = {}
-    for _, pattern in ipairs(table.wrap(patterns)) do
-        if pattern:find("[*?%[]") then
-            table.join2(files, os.files(_absolute(dir, pattern)))
-        else
-            table.insert(files, _absolute(dir, pattern))
-        end
+  local files = {}
+  for _, pattern in ipairs(table.wrap(patterns)) do
+    if pattern:find("[*?%[]") then
+      table.join2(files, os.files(_absolute(dir, pattern)))
+    else
+      table.insert(files, _absolute(dir, pattern))
     end
-    return files
+  end
+  return files
 end
 
 -- classify the given files into sources and header directories
@@ -104,34 +110,34 @@ end
 -- @param filter      whether to skip the test/doc files (for the fallback scan)
 --
 function _classify(files, installdir, filter)
-    local sources = {}
-    local incdirs = {}
-    local seen = hashset.new()
-    for _, file in ipairs(files) do
-        if os.isfile(file) and (not filter or not _is_skipped(file, installdir)) then
-            local ext = path.extension(file):lower()
-            if _SOURCE_SET:has(ext) then
-                local key = file:lower()
-                if not seen:has(key) then
-                    seen:insert(key)
-                    table.insert(sources, file)
-                end
-            elseif _HEADER_SET:has(ext) then
-                table.insert(incdirs, path.directory(file))
-            end
+  local sources = {}
+  local incdirs = {}
+  local seen = hashset.new()
+  for _, file in ipairs(files) do
+    if os.isfile(file) and (not filter or not _is_skipped(file, installdir)) then
+      local ext = path.extension(file):lower()
+      if _SOURCE_SET:has(ext) then
+        local key = file:lower()
+        if not seen:has(key) then
+          seen:insert(key)
+          table.insert(sources, file)
         end
+      elseif _HEADER_SET:has(ext) then
+        table.insert(incdirs, path.directory(file))
+      end
     end
-    table.sort(sources)
-    return sources, table.unique(incdirs)
+  end
+  table.sort(sources)
+  return sources, table.unique(incdirs)
 end
 
 -- scan the package installdir for systemverilog sources
 function _scan(installdir)
-    local files = {}
-    for _, pattern in ipairs({"**.sv", "**.v", "**.svh", "**.vh"}) do
-        table.join2(files, os.files(path.join(installdir, pattern)))
-    end
-    return _classify(files, installdir, true)
+  local files = {}
+  for _, pattern in ipairs({ "**.sv", "**.v", "**.svh", "**.vh" }) do
+    table.join2(files, os.files(path.join(installdir, pattern)))
+  end
+  return _classify(files, installdir, true)
 end
 
 -- load the manifest of the given package,
@@ -144,58 +150,56 @@ end
 -- the leading comments and the optional `return` keyword of the manifest
 --
 function _sanitize(data)
-    data = data:gsub("^\239\187\191", "")
-    while true do
-        local stripped = data:gsub("^%s+", "")
-        stripped = stripped:gsub("^%-%-[^\n]*\n?", "")
-        if stripped == data then
-            break
-        end
-        data = stripped
-    end
-    data = data:gsub("^return%s+", "")
-    return data
+  data = data:gsub("^\239\187\191", "")
+  while true do
+    local stripped = data:gsub("^%s+", "")
+    stripped = stripped:gsub("^%-%-[^\n]*\n?", "")
+    if stripped == data then break end
+    data = stripped
+  end
+  data = data:gsub("^return%s+", "")
+  return data
 end
 
 function load(package)
-    local installdir = package:installdir()
-    if not installdir or not os.isdir(installdir) then
-        return nil
-    end
+  local installdir = package:installdir()
+  if not installdir or not os.isdir(installdir) then return nil end
 
-    local files, incdirs, defines
-    local manifest = false
-    local manifestfile = path.join(installdir, "sv.lua")
-    if os.isfile(manifestfile) then
-        local data, readerrors = io.readfile(manifestfile)
-        if not data then
-            raise("cannot read systemverilog manifest %s: %s", manifestfile, tostring(readerrors))
-        end
-        local info, errors = string.deserialize(_sanitize(data))
-        if type(info) ~= "table" then
-            raise("invalid systemverilog manifest %s: %s", manifestfile, tostring(errors or "expect a lua table"))
-        end
-        manifest = true
-        files, incdirs = _classify(_expand(installdir, info.files), installdir, false)
-        table.join2(incdirs, _expand(installdir, info.includedirs))
-        incdirs = table.unique(incdirs)
-        defines = {}
-        for _, define in ipairs(table.wrap(info.defines)) do
-            table.insert(defines, tostring(define))
-        end
-    else
-        files, incdirs = _scan(installdir)
-        defines = {}
+  local files, incdirs, defines
+  local manifest = false
+  local manifestfile = path.join(installdir, "sv.lua")
+  if os.isfile(manifestfile) then
+    local data, readerrors = io.readfile(manifestfile)
+    if not data then
+      raise("cannot read systemverilog manifest %s: %s", manifestfile, tostring(readerrors))
     end
-
-    if #files == 0 then
-        return nil
+    local info, errors = string.deserialize(_sanitize(data))
+    if type(info) ~= "table" then
+      raise(
+        "invalid systemverilog manifest %s: %s",
+        manifestfile,
+        tostring(errors or "expect a lua table")
+      )
     end
+    manifest = true
+    files, incdirs = _classify(_expand(installdir, info.files), installdir, false)
+    table.join2(incdirs, _expand(installdir, info.includedirs))
+    incdirs = table.unique(incdirs)
+    defines = {}
+    for _, define in ipairs(table.wrap(info.defines)) do
+      table.insert(defines, tostring(define))
+    end
+  else
+    files, incdirs = _scan(installdir)
+    defines = {}
+  end
 
-    return {
-        manifest = manifest,
-        files = files,
-        includedirs = incdirs,
-        defines = defines
-    }
+  if #files == 0 then return nil end
+
+  return {
+    manifest = manifest,
+    files = files,
+    includedirs = incdirs,
+    defines = defines,
+  }
 end

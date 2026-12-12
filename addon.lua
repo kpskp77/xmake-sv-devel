@@ -14,7 +14,7 @@
 --
 -- @file        addon.lua
 
-addon("sv")
-
-    set_description("SystemVerilog package management and simulation with iverilog/verilator.")
-    set_license("Apache-2.0")
+addon("sv", function()
+  set_description("SystemVerilog package management and simulation with iverilog/verilator.")
+  set_license("Apache-2.0")
+end)

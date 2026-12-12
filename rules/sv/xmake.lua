@@ -23,26 +23,25 @@
 --
 -- @file        rules/sv/xmake.lua
 
-rule("binary")
+rule("binary", function()
+  set_extensions(".sv", ".v", ".svh", ".vh")
 
-    set_extensions(".sv", ".v", ".svh", ".vh")
+  -- the sources are compiled by the single simulator command, so we need
+  -- this rule to accept the source files and dispatch them to on_linkcmd()
+  on_buildcmd_files(function(target, batchcmds, sourcebatch, opt) end)
 
-    -- the sources are compiled by the single simulator command, so we need
-    -- this rule to accept the source files and dispatch them to on_linkcmd()
-    on_buildcmd_files(function (target, batchcmds, sourcebatch, opt)
-    end)
+  on_load(function(target)
+    import("@self.sv.sim")
+    sim.on_load(target)
+  end)
 
-    on_load(function (target)
-        import("@self.sv.sim")
-        sim.on_load(target)
-    end)
+  on_linkcmd(function(target, batchcmds, opt)
+    import("@self.sv.sim")
+    sim.build(target, batchcmds, opt)
+  end)
 
-    on_linkcmd(function (target, batchcmds, opt)
-        import("@self.sv.sim")
-        sim.build(target, batchcmds, opt)
-    end)
-
-    on_run(function (target)
-        import("@self.sv.sim")
-        sim.run(target)
-    end)
+  on_run(function(target)
+    import("@self.sv.sim")
+    sim.run(target)
+  end)
+end)
