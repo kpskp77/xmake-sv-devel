@@ -161,11 +161,11 @@ The tests install the addon into a temporary xmake global directory, copy every 
 Layout:
 
 ```console
-addon.lua                 the addon manifest
-rules/sv/xmake.lua        the rule("@addon/sv/binary")
-modules/sv/manifest.lua   sv.lua loading and fallback scan
-modules/sv/sim.lua        dependency collection, build and run
-tests/                    test runner and fixture projects
+addon.lua                 the addon manifest (set_sourcedir("src"))
+src/rules/sv/xmake.lua    the rule("@addon/sv/binary")
+src/modules/sv/manifest.lua   sv.lua loading and fallback scan
+src/modules/sv/sim.lua    dependency collection, build and run
+tests/                    test runner and fixture projects (not installed)
 ```
 
 ## Limitations

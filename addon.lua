@@ -15,6 +15,10 @@
 -- @file        addon.lua
 
 addon("sv", function()
+  set_homepage("https://github.com/kpskp77/xmake-sv-devel")
   set_description("SystemVerilog package management and simulation with iverilog/verilator.")
   set_license("Apache-2.0")
+
+  -- the payload root: only src/ is installed, tests/ and the docs never are
+  set_sourcedir("src")
 end)

@@ -161,11 +161,11 @@ xmake l tests/run.lua
 目录结构：
 
 ```console
-addon.lua                 addon 清单
-rules/sv/xmake.lua        rule("@addon/sv/binary")
-modules/sv/manifest.lua   sv.lua 加载与回退扫描
-modules/sv/sim.lua        依赖收集、构建与运行
-tests/                    测试脚本与 fixture 工程
+addon.lua                 addon 清单（set_sourcedir("src")）
+src/rules/sv/xmake.lua    rule("@addon/sv/binary")
+src/modules/sv/manifest.lua   sv.lua 加载与回退扫描
+src/modules/sv/sim.lua    依赖收集、构建与运行
+tests/                    测试脚本与 fixture 工程（不会被安装）
 ```
 
 ## 已知限制
