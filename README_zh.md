@@ -227,7 +227,7 @@ just format     # 格式化 Lua 和 xmake 文件
 just install    # 把 addon 安装到 xmake 全局目录
 ```
 
-`justfile` 还提供 `format-check`、`list` 和 `clean`。测试会把 addon 安装到临时 xmake 全局目录，把每个 fixture 工程复制到临时目录中，并验证三种后端（未安装的仿真器会跳过）、源码包安装、显式源码声明、公开 include 目录和宏定义、plusargs 和 filelist。临时目录之外不会有任何改动。
+`justfile` 还提供 `format-check`、`list` 和 `clean`。测试会把 addon 安装到临时 xmake 全局目录，并把每个 fixture 工程复制到临时目录中。fixture 用例按照功能分类（`smoke` 覆盖源码包仿真、plusargs 和 filelist；`deps` 覆盖同工程 `add_deps()` 库 target），每个用例都会在所有可用的仿真器（`iverilog`、`verilator`、`vcs`，未安装的会跳过）上运行。临时目录之外不会有任何改动。
 
 目录结构：
 

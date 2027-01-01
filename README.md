@@ -227,7 +227,7 @@ just format     # format Lua and xmake files
 just install    # install the addon into the xmake global directory
 ```
 
-The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory, copy every fixture project into a temporary directory, and check all backends (unavailable simulators are skipped), source package installation, explicit source declaration, public include directories and defines, plusargs and the file list. Nothing outside the temporary directory is touched.
+The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for local `add_deps()` library targets), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped). Nothing outside the temporary directory is touched.
 
 Layout:
 

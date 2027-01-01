@@ -30,8 +30,9 @@ local projectsdir = path.join(scriptdir, "projects")
 local tmpdir = path.join(rootdir, "build")
 local globaldir = path.join(tmpdir, "global")
 
-function _xmake(args, dir)
+function _xmake(args, dir, simulator)
   local envs = { XMAKE_GLOBALDIR = globaldir }
+  if simulator then envs.SV_TEST_SIMULATOR = simulator end
   -- the cases live under ./build, which is inside the addon project directory,
   -- so we need `-P .` to force xmake to use the case's own xmake.lua
   local argv = {}
@@ -46,32 +47,33 @@ function _xmake(args, dir)
   return os.iorunv("xmake", argv, { curdir = dir, envs = envs })
 end
 
-function _run_case(case)
-  local dir = path.join(tmpdir, "cases", case.name)
-  print("==> %s", case.name)
+function _run_case(case, simulator)
+  local label = case.name .. " (" .. simulator .. ")"
+  local dir = path.join(tmpdir, "cases", case.name .. "-" .. simulator)
+  print("==> %s", label)
 
   os.mkdir(dir)
   os.cp(path.join(projectsdir, case.name, "*"), dir)
 
-  _xmake({ "f", "-y", "-c" }, dir)
-  _xmake({ "build", "-y" }, dir)
+  _xmake({ "f", "-y", "-c" }, dir, simulator)
+  _xmake({ "build", "-y" }, dir, simulator)
 
-  local out = _xmake({ "run", "-y", "tb" }, dir)
+  local out = _xmake({ "run", "-y", "tb" }, dir, simulator)
   assert(
-    out:find("counter_tb: done", 1, true),
-    case.name .. ": the simulation did not finish successfully:\n" .. out
+    out:find(case.marker, 1, true),
+    label .. ": the simulation did not finish successfully:\n" .. out
   )
 
   if case.plusargs then
-    out = _xmake({ "run", "-y", "tb", "--", "+EXTRA" }, dir)
+    out = _xmake({ "run", "-y", "tb", "--", "+EXTRA" }, dir, simulator)
     assert(
-      out:find("counter_tb: extra", 1, true),
-      case.name .. ": the plusargs were not passed to the simulation:\n" .. out
+      out:find(case.plusargs, 1, true),
+      label .. ": the plusargs were not passed to the simulation:\n" .. out
     )
   end
 
   local filelists = os.files(path.join(dir, "build", "**", "tb.f"))
-  assert(#filelists > 0, case.name .. ": the file list was not generated")
+  assert(#filelists > 0, label .. ": the file list was not generated")
 
   print("    ok")
 end
@@ -91,15 +93,17 @@ function main()
   print("    ok")
 
   local cases = {
-    { name = "iverilog", plusargs = true, tool = "iverilog" },
-    { name = "verilator", plusargs = true, tool = "verilator" },
-    { name = "vcs", plusargs = true, tool = "vcs" },
+    { name = "smoke", marker = "counter_tb: done", plusargs = "counter_tb: extra" },
+    { name = "deps", marker = "deps_tb: done" },
   }
+  local simulators = { "iverilog", "verilator", "vcs" }
   for _, case in ipairs(cases) do
-    if _available(case.tool) then
-      _run_case(case)
-    else
-      print("==> %s (skipped: %s not found)", case.name, case.tool)
+    for _, simulator in ipairs(simulators) do
+      if _available(simulator) then
+        _run_case(case, simulator)
+      else
+        print("==> %s (%s, skipped: not found)", case.name, simulator)
+      end
     end
   end
 

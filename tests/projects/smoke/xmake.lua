@@ -1,7 +1,9 @@
-set_project("sv-verilator")
+set_project("sv-smoke")
 set_version("0.1.0")
 
 includes("@addon/sv-devel/sv")
+
+set_simulator(os.getenv("SV_TEST_SIMULATOR") or "iverilog")
 
 package("svip_counter", function()
   set_sourcedir(path.join(os.scriptdir(), "ip"))
@@ -16,6 +18,5 @@ target("tb", function()
   add_rules("@addon/sv-devel/binary")
   add_files("src/tb.sv")
   add_packages("svip_counter")
-  set_simulator("verilator")
   set_top("tb")
 end)
