@@ -7,7 +7,7 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 `xmake-sv-devel` teaches xmake how to build and run a simulation from SystemVerilog sources, and it treats the SystemVerilog IP you depend on as normal xmake source packages: `add_requires()` resolves, installs and locks the IP, and the addon collects its installed sources, public include directories and defines.
 
 - two rules: `add_rules("@addon/sv-devel/binary")` builds a simulation, `add_rules("@addon/sv-devel/library")` describes an IP library project
-- IP packages are compiled in automatically, no manual `add_files()` of dependency sources
+- IP packages and local `add_deps()` library targets are compiled in automatically, no manual `add_files()` of dependency sources
 - backends: [Icarus Verilog](https://steveicarus.github.io/iverilog/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` passes plusargs and command line arguments to the simulation
 - generates a file list (`.f`) for other simulators and tools
@@ -118,6 +118,26 @@ end
 The library rule is installed as a header-only target at this stage, so installing the package does not compile SystemVerilog. It copies the declared files into the package installdir, preserving their paths relative to the IP project, and writes internal package metadata for the addon. During package installation xmake still runs the normal configure, build and install flow. Sources are declared explicitly with `add_files()`; nothing is discovered by scanning source directories. Testbenches or other unrelated files under the IP project are ignored unless declared.
 
 Only `add_includedirs(..., { public = true })`, `add_defines(..., { public = true })` and their `interface` variants are exported to consumer targets. Public include directories must be inside the IP project directory; the addon resolves them relative to the package installdir and passes them, together with the public defines and installed sources, to the simulator. The generated metadata lives under `share/sv-devel/` inside the package installdir and is an internal artifact of the addon.
+
+## Local library targets
+
+A library target in the same project can be shared with `add_deps()`:
+
+```lua
+target("counter")
+    add_rules("@addon/sv-devel/library")
+    add_files("rtl/counter.sv")
+    add_includedirs("rtl/include", { public = true })
+    add_defines("COUNTER_WIDTH=4", { public = true })
+
+target("tb")
+    add_rules("@addon/sv-devel/binary")
+    add_files("src/tb.sv")
+    add_deps("counter")
+    add_values("sv.top", "tb")
+```
+
+The binary target recursively collects the `.sv`/`.v` sources of its dependency targets which use the library rule, in dependency order, before its own sources. Public/interface include directories and defines from all dependencies are inherited by the target, matching the usual xmake `add_deps()` behavior. Circular dependencies are reported by xmake. No dependency sources need to be added to the consumer target with `add_files()`.
 
 ## Values
 

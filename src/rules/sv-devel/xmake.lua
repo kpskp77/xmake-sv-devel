@@ -20,6 +20,7 @@
 --   target("tb")
 --       add_files("src/*.sv")
 --       add_packages("uvm")    -- any package installed with @addon/sv-devel/library
+--       add_deps("counter")    -- local target using @addon/sv-devel/library
 --
 --   add_rules("@addon/sv-devel/library")
 --   target("counter")
@@ -42,6 +43,11 @@ rule("binary", function()
     sim.on_load(target)
   end)
 
+  after_load(function(target)
+    import("@self.sim")
+    sim.after_load(target)
+  end)
+
   on_linkcmd(function(target, batchcmds, opt)
     import("@self.sim")
     sim.build(target, batchcmds, opt)
@@ -59,6 +65,7 @@ rule("library", function()
   -- an IP library is only installed as sources, it is never compiled here
   on_load(function(target)
     target:set("kind", "headeronly")
+    target:data_set("sv.library", true)
   end)
 
   on_install(function(target)

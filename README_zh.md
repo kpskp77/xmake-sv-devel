@@ -7,7 +7,7 @@
 `xmake-sv-devel` 让 xmake 能够直接构建并运行 SystemVerilog 仿真，同时把所依赖的 SystemVerilog IP 当作普通的 xmake 源码包来管理：`add_requires()` 负责解析、安装和锁定 IP，addon 收集该 IP 安装后的源码、公开 include 目录和宏定义。
 
 - 两条规则：`add_rules("@addon/sv-devel/binary")` 构建仿真，`add_rules("@addon/sv-devel/library")` 描述 IP 库工程
-- IP 包源码自动参与编译，无需手动 `add_files()` 依赖源码
+- IP 包和同工程的 `add_deps()` 库 target 源码会自动参与编译，无需手动 `add_files()` 依赖源码
 - 后端支持 [Icarus Verilog](https://steveicarus.github.io/iverilog/)、[Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）与 [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` 会把 plusargs 和命令行参数传给仿真
 - 生成 filelist（`.f`），方便对接其他仿真器或工具
@@ -118,6 +118,26 @@ end
 当前阶段该库规则按 header-only target 安装，因此安装包时不会编译 SystemVerilog。它会把声明的文件复制到包安装目录，并保持相对于 IP 工程的路径不变，同时为 addon 写入内部包元数据。安装包时 xmake 仍会执行标准的 configure、build 和 install 流程。源码通过 `add_files()` 显式声明，不会通过扫描源码目录发现文件；IP 工程下未声明的测试平台或其他无关文件不会被处理。
 
 只有 `add_includedirs(..., { public = true })`、`add_defines(..., { public = true })` 以及对应的 `interface` 形式会导出给使用该包的目标。公开 include 目录必须位于 IP 工程目录内；addon 会把它们解析为相对于包安装目录的路径，并与公开宏定义和已安装源码一起传给仿真器。生成的元数据位于包安装目录下的 `share/sv-devel/`，属于 addon 的内部产物。
+
+## 同工程的库 target
+
+同一工程中的库 target 可以通过 `add_deps()` 共享：
+
+```lua
+target("counter")
+    add_rules("@addon/sv-devel/library")
+    add_files("rtl/counter.sv")
+    add_includedirs("rtl/include", { public = true })
+    add_defines("COUNTER_WIDTH=4", { public = true })
+
+target("tb")
+    add_rules("@addon/sv-devel/binary")
+    add_files("src/tb.sv")
+    add_deps("counter")
+    add_values("sv.top", "tb")
+```
+
+binary target 会按依赖顺序递归收集使用 library 规则的依赖 target 的 `.sv`/`.v` 源码，并放在自身源码之前编译。所有依赖的公开/interface include 目录和宏定义都会按标准 xmake `add_deps()` 语义继承。循环依赖由 xmake 报错。无需再通过 `add_files()` 手动把依赖源码添加到使用方 target。
 
 ## 配置项
 

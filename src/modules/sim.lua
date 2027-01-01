@@ -165,6 +165,9 @@ function _defines(target)
   for _, define in ipairs(target:data("sv.ipdefines") or {}) do
     add(define)
   end
+  for _, define in ipairs(target:data("sv.depdefines") or {}) do
+    add(define)
+  end
   return defines
 end
 
@@ -185,10 +188,14 @@ function _includedirs(target)
   for _, dir in ipairs(target:data("sv.ipincdirs") or {}) do
     add(dir)
   end
+  for _, dir in ipairs(target:data("sv.depincdirs") or {}) do
+    add(dir)
+  end
   return incdirs
 end
 
--- get the ordered source files: the ip sources first, then the target sources
+-- get the ordered source files: ip package sources, local dependency sources,
+-- then the target's own sources
 --
 function _sourcefiles(target)
   local sources = {}
@@ -200,8 +207,10 @@ function _sourcefiles(target)
       table.insert(sources, file)
     end
   end
-  for _, file in ipairs(target:data("sv.ipfiles") or {}) do
-    add(file)
+  for _, key in ipairs({ "sv.ipfiles", "sv.depfiles" }) do
+    for _, file in ipairs(target:data(key) or {}) do
+      add(file)
+    end
   end
   local own = {}
   for _, sourcebatch in pairs(target:sourcebatches()) do
@@ -288,6 +297,67 @@ function _add_ip_packages(target)
   target:data_set("sv.ipfiles", files)
   target:data_set("sv.ipincdirs", table.unique(incdirs))
   target:data_set("sv.ipdefines", table.unique(defines))
+end
+
+-- collect the public values of the given name from all dependency targets
+--
+function _dependency_values(target, name)
+  local values = {}
+  local seen = hashset.new()
+  for _, dep in ipairs(target:orderdeps()) do
+    for _, value in ipairs(table.wrap(dep:get(name, { interface = true }))) do
+      if value ~= nil then
+        local key = tostring(value)
+        if not seen:has(key) then
+          seen:insert(key)
+          table.insert(values, value)
+        end
+      end
+    end
+  end
+  return values
+end
+
+-- collect the sources and public values of local library dependencies
+--
+function after_load(target)
+  local files = {}
+  local seen = hashset.new()
+  local function add(file)
+    local key = file:lower()
+    if not seen:has(key) then
+      seen:insert(key)
+      table.insert(files, file)
+    end
+  end
+  for _, dep in ipairs(target:orderdeps()) do
+    if dep:data("sv.library") then
+      local sources = {}
+      for _, sourcebatch in pairs(dep:sourcebatches()) do
+        for _, file in ipairs(table.wrap(sourcebatch.sourcefiles)) do
+          if is_source(file) then table.insert(sources, file) end
+        end
+      end
+      table.sort(sources)
+      for _, file in ipairs(sources) do
+        add(file)
+      end
+    end
+  end
+  target:data_set("sv.depfiles", files)
+
+  local incdirs = {}
+  local dirseen = hashset.new()
+  for _, name in ipairs({ "includedirs", "sysincludedirs" }) do
+    for _, dir in ipairs(_dependency_values(target, name)) do
+      if not dirseen:has(dir) then
+        dirseen:insert(dir)
+        table.insert(incdirs, dir)
+      end
+    end
+  end
+  target:data_set("sv.depincdirs", incdirs)
+  target:data_set("sv.depdefines", _dependency_values(target, "defines"))
 end
 
 -- the target rule load script
