@@ -4,14 +4,14 @@ English | [简体中文](README_zh.md)
 
 SystemVerilog package management and simulation for [xmake](https://xmake.io), implemented as a native xmake addon.
 
-`xmake-sv-devel` teaches xmake how to build and run a simulation from SystemVerilog sources, and it treats the SystemVerilog IP you depend on as xmake packages: `add_requires()` resolves, installs and locks the IP, and the addon automatically collects its sources, include directories and defines.
+`xmake-sv-devel` teaches xmake how to build and run a simulation from SystemVerilog sources, and it treats the SystemVerilog IP you depend on as normal xmake source packages: `add_requires()` resolves, installs and locks the IP, and the addon collects its installed sources, public include directories and defines.
 
-- one rule: `add_rules("@addon/sv-devel/binary")`
+- two rules: `add_rules("@addon/sv-devel/binary")` builds a simulation, `add_rules("@addon/sv-devel/library")` describes an IP library project
 - IP packages are compiled in automatically, no manual `add_files()` of dependency sources
 - backends: [Icarus Verilog](https://steveicarus.github.io/iverilog/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` passes plusargs and command line arguments to the simulation
 - generates a file list (`.f`) for other simulators and tools
-- IP source lists are declared by a small `sv.lua` manifest, or discovered by scanning the package
+- IP packages are ordinary xmake library projects installed from source; sources are declared explicitly in the IP project, include dirs and defines use standard target APIs
 
 ## Requirements
 
@@ -45,16 +45,16 @@ add_addons("sv-devel")
 
 `xmake.lua`:
 
+`xmake.lua`:
+
 ```lua
 set_project("hello-sv")
 set_version("0.1.0")
 
-add_rules("@addon/sv-devel/binary")
-
 package("svip_counter")
     set_sourcedir(path.join(os.scriptdir(), "ip"))
     on_install(function (package)
-        os.cp(path.join(os.scriptdir(), "ip", "*"), package:installdir())
+        import("package.tools.xmake").install(package)
     end)
 package_end()
 
@@ -68,41 +68,57 @@ target("tb")
     set_languages("v1800-2012")
 ```
 
+`ip/xmake.lua`:
+
+```lua
+set_project("svip_counter")
+set_version("0.1.0")
+
+target("svip_counter")
+    add_rules("@addon/sv-devel/library")
+    add_files("rtl/**.sv")
+    add_headerfiles("rtl/include/**.svh")
+    add_includedirs("rtl/include", { public = true })
+    add_defines("COUNTER_WIDTH=4", { public = true })
+end
+```
+
 ```console
 xmake            # elaborates and builds the simulation
 xmake run tb     # runs it
 xmake run tb -- +EXTRA   # passes +EXTRA to the simulation
 ```
 
-The IP package `svip_counter` is installed into the project's package directory, its `sv.lua` manifest tells the addon which sources, include directories and defines to use, and the counter module is compiled into `tb` together with `src/tb.sv`.
+The IP package `svip_counter` is an ordinary xmake library project installed from source into the project's package directory through `package.tools.xmake.install`. Its public include directory and define are installed together with its explicitly declared sources, and those sources are compiled into `tb` together with `src/tb.sv`.
 
-## IP package convention
+## IP packages
 
-An IP package exposes its SystemVerilog sources by convention.
-
-### `sv.lua` manifest
-
-If the package installdir contains `sv.lua`, it is authoritative:
+An IP package is a normal xmake source package whose source directory is a small xmake library project. The package recipe only points to the project and installs it with the standard xmake package tool:
 
 ```lua
--- ip/sv.lua
-return {
-    -- sources, relative to the installdir
-    files       = {"rtl/**.sv", "rtl/**.svh"},
-    -- include directories, relative to the installdir
-    includedirs = {"rtl/include"},
-    -- defines exported to the consumer target
-    defines     = {"COUNTER_WIDTH=4"}
-}
+package("svip_counter")
+    set_sourcedir(path.join(os.scriptdir(), "ip"))
+    on_install(function (package)
+        import("package.tools.xmake").install(package)
+    end)
+package_end()
 ```
 
-`sv.lua` is data, not code: the table is loaded in the sandbox, so it must not call any function. A leading `return` and comments are both fine.
+The IP library project declares its sources, headers, public include directories and public defines as a normal xmake target:
 
-### Fallback: scan the package
+```lua
+target("svip_counter")
+    add_rules("@addon/sv-devel/library")
+    add_files("rtl/**.sv")
+    add_headerfiles("rtl/include/**.svh")
+    add_includedirs("rtl/include", { public = true })
+    add_defines("COUNTER_WIDTH=4", { public = true })
+end
+```
 
-If there is no `sv.lua`, the addon scans the installdir for `**.sv`, `**.v`, `**.svh` and `**.vh`, adds all source files and the directories of all header files, and skips the usual test/doc directories (`test`, `tb`, `sim`, `example`, ...) and testbench file names (`tb_*`, `*_tb.sv`, ...). The addon prints a warning, because an explicit manifest is always better.
+The library rule is installed as a header-only target at this stage, so installing the package does not compile SystemVerilog. It copies the declared files into the package installdir, preserving their paths relative to the IP project, and writes internal package metadata for the addon. During package installation xmake still runs the normal configure, build and install flow. Sources are declared explicitly with `add_files()`; nothing is discovered by scanning source directories. Testbenches or other unrelated files under the IP project are ignored unless declared.
 
-A manifest is also the only way to export defines and additional include directories.
+Only `add_includedirs(..., { public = true })`, `add_defines(..., { public = true })` and their `interface` variants are exported to consumer targets. Public include directories must be inside the IP project directory; the addon resolves them relative to the package installdir and passes them, together with the public defines and installed sources, to the simulator. The generated metadata lives under `share/sv-devel/` inside the package installdir and is an internal artifact of the addon.
 
 ## Values
 
@@ -190,15 +206,14 @@ Disable it with `add_values("sv.filelist", false)`.
 xmake l tests/run.lua
 ```
 
-The tests install the addon into a temporary xmake global directory, copy every fixture project into a temporary directory, and check all backends (unavailable simulators are skipped), the manifest, the fallback scan, plusargs and the file list. Nothing outside the temporary directory is touched.
+The tests install the addon into a temporary xmake global directory, copy every fixture project into a temporary directory, and check all backends (unavailable simulators are skipped), source package installation, explicit source declaration, public include directories and defines, plusargs and the file list. Nothing outside the temporary directory is touched.
 
 Layout:
 
 ```console
 addon.lua                            the addon manifest (set_sourcedir("src"))
-src/rules/sv-devel/xmake.lua         the rule("@addon/sv-devel/binary")
-src/modules/sv-devel/manifest.lua    sv.lua loading and fallback scan
-src/modules/sv-devel/sim.lua         dependency collection, build and run
+src/rules/sv-devel/xmake.lua         rule("@addon/sv-devel/binary") and rule("@addon/sv-devel/library")
+src/modules/sim.lua                  IP package metadata, dependency collection, build and run
 src/toolchains/vcs/xmake.lua         the Synopsys VCS toolchain
 src/includes/sv/xmake.lua            typed target configuration APIs
 tests/                               test runner and fixture projects (not installed)
@@ -209,7 +224,8 @@ tests/                               test runner and fixture projects (not insta
 - only simulation is supported; synthesis flows are not
 - verilator support uses `--binary`, so a C++ toolchain must be available
 - IP sources are compiled once per target, there is no shared IP object cache yet
-- only packages added directly to the target are scanned, transitive package dependencies are not yet
+- IP packages are installed from source; prebuilt IP package installation is not supported yet
+- only packages added directly to the target are inspected for installed IP metadata, transitive package dependencies are not yet
 - no Questa / Xcelium backends yet
 
 ## License

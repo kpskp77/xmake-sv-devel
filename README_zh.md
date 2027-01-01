@@ -4,14 +4,14 @@
 
 基于 [xmake](https://xmake.io) 原生 addon 插件机制实现的 SystemVerilog 包管理与仿真构建。
 
-`xmake-sv-devel` 让 xmake 能够直接构建并运行 SystemVerilog 仿真，同时把所依赖的 SystemVerilog IP 当作 xmake 包来管理：`add_requires()` 负责解析、安装和锁定 IP，addon 自动收集该 IP 的源码、include 目录和宏定义。
+`xmake-sv-devel` 让 xmake 能够直接构建并运行 SystemVerilog 仿真，同时把所依赖的 SystemVerilog IP 当作普通的 xmake 源码包来管理：`add_requires()` 负责解析、安装和锁定 IP，addon 收集该 IP 安装后的源码、公开 include 目录和宏定义。
 
-- 只需要一条规则：`add_rules("@addon/sv-devel/binary")`
+- 两条规则：`add_rules("@addon/sv-devel/binary")` 构建仿真，`add_rules("@addon/sv-devel/library")` 描述 IP 库工程
 - IP 包源码自动参与编译，无需手动 `add_files()` 依赖源码
 - 后端支持 [Icarus Verilog](https://steveicarus.github.io/iverilog/)、[Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）与 [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` 会把 plusargs 和命令行参数传给仿真
 - 生成 filelist（`.f`），方便对接其他仿真器或工具
-- IP 源码清单由简单的 `sv.lua` 描述，或通过扫描包目录自动发现
+- IP 包是普通的 xmake 库工程，按源码安装；源码在 IP 工程中显式声明，include 目录和宏定义使用标准 target 接口
 
 ## 环境要求
 
@@ -45,16 +45,16 @@ add_addons("sv-devel")
 
 `xmake.lua`：
 
+`xmake.lua`：
+
 ```lua
 set_project("hello-sv")
 set_version("0.1.0")
 
-add_rules("@addon/sv-devel/binary")
-
 package("svip_counter")
     set_sourcedir(path.join(os.scriptdir(), "ip"))
     on_install(function (package)
-        os.cp(path.join(os.scriptdir(), "ip", "*"), package:installdir())
+        import("package.tools.xmake").install(package)
     end)
 package_end()
 
@@ -68,41 +68,57 @@ target("tb")
     set_languages("v1800-2012")
 ```
 
+`ip/xmake.lua`：
+
+```lua
+set_project("svip_counter")
+set_version("0.1.0")
+
+target("svip_counter")
+    add_rules("@addon/sv-devel/library")
+    add_files("rtl/**.sv")
+    add_headerfiles("rtl/include/**.svh")
+    add_includedirs("rtl/include", { public = true })
+    add_defines("COUNTER_WIDTH=4", { public = true })
+end
+```
+
 ```console
 xmake                    # 生成并构建仿真程序
 xmake run tb             # 运行仿真
 xmake run tb -- +EXTRA   # 把 +EXTRA 传给仿真
 ```
 
-IP 包 `svip_counter` 会被安装到工程的包目录中，它的 `sv.lua` 清单告诉 addon 需要哪些源码、include 目录和宏定义，counter 模块就会和 `src/tb.sv` 一起编译进 `tb`。
+IP 包 `svip_counter` 是一个普通的 xmake 库工程，通过 `package.tools.xmake.install` 以源码方式安装到工程的包目录中。它会把自己的公开 include 目录、宏定义以及显式声明的源码一起安装，这些源码会和 `src/tb.sv` 一起编译进 `tb`。
 
-## IP 包约定
+## IP 包
 
-IP 包通过约定暴露自己的 SystemVerilog 源码。
-
-### `sv.lua` 清单
-
-如果包安装目录下存在 `sv.lua`，则以它为准：
+IP 包就是一个普通的 xmake 源码包，其源码目录是一个小型的 xmake 库工程。包定义只需要指向该工程，并使用标准 xmake 包工具进行安装：
 
 ```lua
--- ip/sv.lua
-return {
-    -- 源码，相对于安装目录
-    files       = {"rtl/**.sv", "rtl/**.svh"},
-    -- include 目录，相对于安装目录
-    includedirs = {"rtl/include"},
-    -- 导出给使用方的宏定义
-    defines     = {"COUNTER_WIDTH=4"}
-}
+package("svip_counter")
+    set_sourcedir(path.join(os.scriptdir(), "ip"))
+    on_install(function (package)
+        import("package.tools.xmake").install(package)
+    end)
+package_end()
 ```
 
-`sv.lua` 是纯数据而不是脚本：表在沙箱中加载，不能调用任何函数。开头的 `return` 和注释都是允许的。
+IP 库工程像普通 xmake target 一样声明源码、头文件、公开 include 目录和公开宏定义：
 
-### 回退：扫描包目录
+```lua
+target("svip_counter")
+    add_rules("@addon/sv-devel/library")
+    add_files("rtl/**.sv")
+    add_headerfiles("rtl/include/**.svh")
+    add_includedirs("rtl/include", { public = true })
+    add_defines("COUNTER_WIDTH=4", { public = true })
+end
+```
 
-如果没有 `sv.lua`，addon 会扫描安装目录下的 `**.sv`、`**.v`、`**.svh` 和 `**.vh`，把所有源文件加入编译，并把所有头文件所在目录加入 include 目录，同时跳过常见的测试/文档目录（`test`、`tb`、`sim`、`example` 等）以及测试文件名（`tb_*`、`*_tb.sv` 等）。此时 addon 会打印警告，因为显式清单总是更可靠。
+当前阶段该库规则按 header-only target 安装，因此安装包时不会编译 SystemVerilog。它会把声明的文件复制到包安装目录，并保持相对于 IP 工程的路径不变，同时为 addon 写入内部包元数据。安装包时 xmake 仍会执行标准的 configure、build 和 install 流程。源码通过 `add_files()` 显式声明，不会通过扫描源码目录发现文件；IP 工程下未声明的测试平台或其他无关文件不会被处理。
 
-只有清单才能导出宏定义和额外的 include 目录。
+只有 `add_includedirs(..., { public = true })`、`add_defines(..., { public = true })` 以及对应的 `interface` 形式会导出给使用该包的目标。公开 include 目录必须位于 IP 工程目录内；addon 会把它们解析为相对于包安装目录的路径，并与公开宏定义和已安装源码一起传给仿真器。生成的元数据位于包安装目录下的 `share/sv-devel/`，属于 addon 的内部产物。
 
 ## 配置项
 
@@ -190,15 +206,14 @@ cat build/.gens/tb/linux/x86_64/release/sv/tb.f
 xmake l tests/run.lua
 ```
 
-测试会把 addon 安装到临时 xmake 全局目录，把每个 fixture 工程复制到临时目录中，并验证三种后端（未安装的仿真器会跳过）、清单、回退扫描、plusargs 和 filelist。临时目录之外不会有任何改动。
+测试会把 addon 安装到临时 xmake 全局目录，把每个 fixture 工程复制到临时目录中，并验证三种后端（未安装的仿真器会跳过）、源码包安装、显式源码声明、公开 include 目录和宏定义、plusargs 和 filelist。临时目录之外不会有任何改动。
 
 目录结构：
 
 ```console
 addon.lua                            addon 清单（set_sourcedir("src")）
-src/rules/sv-devel/xmake.lua         rule("@addon/sv-devel/binary")
-src/modules/sv-devel/manifest.lua    sv.lua 加载与回退扫描
-src/modules/sv-devel/sim.lua         依赖收集、构建与运行
+src/rules/sv-devel/xmake.lua         rule("@addon/sv-devel/binary") 与 rule("@addon/sv-devel/library")
+src/modules/sim.lua                  已安装 IP 包元数据、依赖收集、构建与运行
 src/toolchains/vcs/xmake.lua         Synopsys VCS 工具链
 src/includes/sv/xmake.lua            类型化 target 配置接口
 tests/                               测试脚本与 fixture 工程（不会被安装）
@@ -209,7 +224,8 @@ tests/                               测试脚本与 fixture 工程（不会被�
 - 只支持仿真，暂不支持综合流程
 - verilator 后端使用 `--binary`，因此需要可用的 C++ 工具链
 - IP 源码对每个 target 各编译一次，暂无共享的 IP 编译缓存
-- 目前只扫描直接添加到 target 上的包，暂不支持包的传递依赖
+- IP 包当前按源码安装，暂不支持预编译 IP 包安装流程
+- 目前只处理直接添加到 target 上的包中的已安装 IP 元数据，暂不支持包的传递依赖
 - 暂不支持 Questa / Xcelium 后端
 
 ## 许可证

@@ -12,16 +12,23 @@
 -- See the License for the specific language governing permissions and
 -- limitations under the License.
 --
--- The rule which builds a systemverilog simulation binary
+-- The rules which build a systemverilog simulation and install IP libraries
 --
 -- usage:
 --
---   add_rules("@addon/sv/binary")
+--   add_rules("@addon/sv-devel/binary")
 --   target("tb")
 --       add_files("src/*.sv")
---       add_packages("uvm")    -- any package providing sv.lua
+--       add_packages("uvm")    -- any package installed with @addon/sv-devel/library
 --
--- @file        rules/sv/xmake.lua
+--   add_rules("@addon/sv-devel/library")
+--   target("counter")
+--       add_files("rtl/**.sv")
+--       add_headerfiles("rtl/include/**.svh")
+--       add_includedirs("rtl/include", {public = true})
+--       add_defines("COUNTER_WIDTH=4", {public = true})
+--
+-- @file        rules/sv-devel/xmake.lua
 
 rule("binary", function()
   set_extensions(".sv", ".v", ".svh", ".vh")
@@ -31,17 +38,105 @@ rule("binary", function()
   on_buildcmd_files(function(target, batchcmds, sourcebatch, opt) end)
 
   on_load(function(target)
-    import("@self.sv-devel.sim")
+    import("@self.sim")
     sim.on_load(target)
   end)
 
   on_linkcmd(function(target, batchcmds, opt)
-    import("@self.sv-devel.sim")
+    import("@self.sim")
     sim.build(target, batchcmds, opt)
   end)
 
   on_run(function(target)
-    import("@self.sv-devel.sim")
+    import("@self.sim")
     sim.run(target)
+  end)
+end)
+
+rule("library", function()
+  set_extensions(".sv", ".v", ".svh", ".vh")
+
+  -- an IP library is only installed as sources, it is never compiled here
+  on_load(function(target)
+    target:set("kind", "headeronly")
+  end)
+
+  on_install(function(target)
+    import("@self.sim")
+
+    local projectdir = os.projectdir()
+    local installdir = target:installdir()
+
+    -- convert a project path to a path relative to the project directory
+    local function relative_path(p, what)
+      local absolute = path.absolute(p, projectdir)
+      local relative = path.normalize(path.relative(absolute, projectdir))
+      if relative == ".." or relative:startswith("../") or relative:startswith("..\\") then
+        raise("sv-devel: %s '%s' must be inside the project directory", what, p)
+      end
+      return absolute, path.translate(relative, "/")
+    end
+
+    local files = {}
+    local seen = {}
+    local sources = {}
+
+    local function add_file(file)
+      local absolute, relative = relative_path(file, "file")
+      local key = absolute:lower()
+      if seen[key] then return end
+      seen[key] = true
+      if not os.isfile(absolute) then raise("sv-devel: file '%s' not found", file) end
+      table.insert(files, { absolute = absolute, relative = relative })
+      if sim.is_source(relative) then table.insert(sources, relative) end
+    end
+
+    for _, sourcebatch in pairs(target:sourcebatches()) do
+      for _, file in ipairs(table.wrap(sourcebatch.sourcefiles)) do
+        add_file(file)
+      end
+    end
+
+    local headerfiles = target:headerfiles()
+    for _, file in ipairs(table.wrap(headerfiles)) do
+      add_file(file)
+    end
+
+    local function interface_dirs(name)
+      local dirs = {}
+      local dirseen = {}
+      for _, dir in ipairs(table.wrap(target:get(name, { interface = true }))) do
+        local _, relative = relative_path(dir, "public " .. name)
+        if not dirseen[relative] then
+          dirseen[relative] = true
+          table.insert(dirs, relative)
+        end
+      end
+      return dirs
+    end
+
+    local defines = {}
+    local defineseen = {}
+    for _, define in ipairs(table.wrap(target:get("defines", { interface = true }))) do
+      local value = tostring(define)
+      if not defineseen[value] then
+        defineseen[value] = true
+        table.insert(defines, value)
+      end
+    end
+
+    table.sort(sources)
+    for _, file in ipairs(files) do
+      local dst = path.join(installdir, file.relative)
+      os.mkdir(path.directory(dst))
+      os.cp(file.absolute, dst)
+    end
+
+    sim.write_metadata(installdir, {
+      sources = sources,
+      includedirs = interface_dirs("includedirs"),
+      sysincludedirs = interface_dirs("sysincludedirs"),
+      defines = defines,
+    })
   end)
 end)

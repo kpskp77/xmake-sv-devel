@@ -3,12 +3,10 @@ set_version("0.1.0")
 
 includes("@addon/sv-devel/sv")
 
-local ipdir = path.join(os.scriptdir(), "ip")
-
 package("svip_counter", function()
-  set_sourcedir(ipdir)
+  set_sourcedir(path.join(os.scriptdir(), "ip"))
   on_install(function(package)
-    os.cp(path.join(ipdir, "*"), package:installdir())
+    import("package.tools.xmake").install(package)
   end)
 end)
 

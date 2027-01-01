@@ -1,12 +1,10 @@
 set_project("sv-basic")
 set_version("0.1.0")
 
-local ipdir = path.join(os.scriptdir(), "ip")
-
 package("svip_counter", function()
-  set_sourcedir(ipdir)
+  set_sourcedir(path.join(os.scriptdir(), "ip"))
   on_install(function(package)
-    os.cp(path.join(ipdir, "*"), package:installdir())
+    import("package.tools.xmake").install(package)
   end)
 end)
 

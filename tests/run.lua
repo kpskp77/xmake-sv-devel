@@ -94,7 +94,7 @@ function main()
     { name = "basic", plusargs = true, tool = "iverilog" },
     { name = "verilator", plusargs = true, tool = "verilator" },
     { name = "vcs", plusargs = true, tool = "vcs" },
-    { name = "scan", plusargs = false, tool = "iverilog" },
+    { name = "sources", plusargs = false, tool = "iverilog" },
   }
   for _, case in ipairs(cases) do
     if _available(case.tool) then

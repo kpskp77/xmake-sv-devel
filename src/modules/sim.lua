@@ -18,13 +18,14 @@
 
 import("core.base.hashset")
 import("core.base.option")
-import("@self.sv-devel.manifest")
 
 -- the packages which provide the simulators themselves
 local _TOOL_PACKAGES = hashset.of("iverilog", "verilator", "vcs")
 
 -- the source extensions we compile
 local _SOURCE_EXTS = hashset.of(".sv", ".v")
+
+local _METADATA_RELPATH = "share/sv-devel/package.lua"
 
 -- the -g flags of iverilog
 local _IVERILOG_LANGUAGES = {
@@ -103,8 +104,36 @@ end
 
 -- is the given file a systemverilog source?
 --
-function _is_source(file)
+function is_source(file)
   return _SOURCE_EXTS:has(path.extension(file):lower())
+end
+
+-- get the metadata file path in the package install directory
+--
+local function _metadata_path(installdir)
+  return path.join(installdir, _METADATA_RELPATH)
+end
+
+-- write the metadata file to the package install directory
+--
+function write_metadata(installdir, metadata)
+  local filepath = _metadata_path(installdir)
+  os.mkdir(path.directory(filepath))
+  io.writefile(filepath, string.serialize(metadata, { indent = true }))
+end
+
+-- load the metadata file from the package install directory
+--
+-- returns nil for packages which are not systemverilog IP packages
+--
+function load_metadata(installdir)
+  local filepath = _metadata_path(installdir)
+  if not os.isfile(filepath) then return nil end
+  local metadata, errors = io.load(filepath)
+  if not metadata then
+    raise("sv-devel: invalid package metadata %s: %s", filepath, errors or "unknown error")
+  end
+  return metadata
 end
 
 -- get the language of the target, e.g. v1800-2012
@@ -177,7 +206,7 @@ function _sourcefiles(target)
   local own = {}
   for _, sourcebatch in pairs(target:sourcebatches()) do
     for _, file in ipairs(table.wrap(sourcebatch.sourcefiles)) do
-      if _is_source(file) then table.insert(own, file) end
+      if is_source(file) then table.insert(own, file) end
     end
   end
   table.sort(own)
@@ -222,26 +251,37 @@ function _select_toolchain(target, simulator)
   end
 end
 
--- collect the systemverilog sources of the ip packages the target depends on
+-- resolve a package-exported path against the package installdir
+--
+function _package_path(package, p)
+  if path.is_absolute(p) then return path.normalize(p) end
+  return path.normalize(path.join(package:installdir(), p))
+end
+
+-- collect the systemverilog sources and values of the ip packages the target
+-- depends on from their installed metadata
 --
 function _add_ip_packages(target)
   local files, incdirs, defines = {}, {}, {}
   for _, package in ipairs(target:orderpkgs()) do
-    local name = package:name()
-    if not _TOOL_PACKAGES:has(name) then
-      local info = manifest.load(package)
-      if info then
-        if not info.manifest then
-          cprint(
-            "${color.warning}warning: package(%s) provides systemverilog sources without a sv.lua manifest, "
-              .. "scanning %s",
-            name,
-            package:installdir()
-          )
+    if not _TOOL_PACKAGES:has(package:name()) then
+      local metadata = load_metadata(package:installdir())
+      if metadata then
+        for _, source in ipairs(table.wrap(metadata.sources)) do
+          local file = _package_path(package, source)
+          if not os.isfile(file) then
+            raise("sv-devel: package source '%s' not found: %s", source, file)
+          end
+          table.insert(files, file)
         end
-        table.join2(files, info.files)
-        table.join2(incdirs, info.includedirs)
-        table.join2(defines, info.defines)
+        for _, name in ipairs({ "includedirs", "sysincludedirs" }) do
+          for _, dir in ipairs(table.wrap(metadata[name])) do
+            table.insert(incdirs, _package_path(package, dir))
+          end
+        end
+        for _, define in ipairs(table.wrap(metadata.defines)) do
+          table.insert(defines, tostring(define))
+        end
       end
     end
   end

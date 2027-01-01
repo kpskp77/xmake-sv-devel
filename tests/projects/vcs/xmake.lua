@@ -6,12 +6,10 @@ includes("@addon/sv-devel/sv")
 -- configure the simulator globally, this applies to all targets
 set_simulator("vcs")
 
-local ipdir = path.join(os.scriptdir(), "ip")
-
 package("svip_counter", function()
-  set_sourcedir(ipdir)
+  set_sourcedir(path.join(os.scriptdir(), "ip"))
   on_install(function(package)
-    os.cp(path.join(ipdir, "*"), package:installdir())
+    import("package.tools.xmake").install(package)
   end)
 end)
 
