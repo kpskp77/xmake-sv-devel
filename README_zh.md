@@ -202,10 +202,12 @@ cat build/.gens/tb/linux/x86_64/release/sv/tb.f
 ## 开发
 
 ```console
-xmake l tests/run.lua
+just test       # 或者：xmake l tests/run.lua
+just format     # 格式化 Lua 和 xmake 文件
+just install    # 把 addon 安装到 xmake 全局目录
 ```
 
-测试会把 addon 安装到临时 xmake 全局目录，把每个 fixture 工程复制到临时目录中，并验证三种后端（未安装的仿真器会跳过）、源码包安装、显式源码声明、公开 include 目录和宏定义、plusargs 和 filelist。临时目录之外不会有任何改动。
+`justfile` 还提供 `format-check`、`list` 和 `clean`。测试会把 addon 安装到临时 xmake 全局目录，把每个 fixture 工程复制到临时目录中，并验证三种后端（未安装的仿真器会跳过）、源码包安装、显式源码声明、公开 include 目录和宏定义、plusargs 和 filelist。临时目录之外不会有任何改动。
 
 目录结构：
 

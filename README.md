@@ -202,10 +202,12 @@ Disable it with `add_values("sv.filelist", false)`.
 ## Development
 
 ```console
-xmake l tests/run.lua
+just test       # or: xmake l tests/run.lua
+just format     # format Lua and xmake files
+just install    # install the addon into the xmake global directory
 ```
 
-The tests install the addon into a temporary xmake global directory, copy every fixture project into a temporary directory, and check all backends (unavailable simulators are skipped), source package installation, explicit source declaration, public include directories and defines, plusargs and the file list. Nothing outside the temporary directory is touched.
+The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory, copy every fixture project into a temporary directory, and check all backends (unavailable simulators are skipped), source package installation, explicit source declaration, public include directories and defines, plusargs and the file list. Nothing outside the temporary directory is touched.
 
 Layout:
 
