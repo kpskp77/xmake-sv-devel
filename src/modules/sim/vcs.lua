@@ -1,0 +1,81 @@
+--!A cross-platform build utility based on Lua
+--
+-- Licensed under the Apache License, Version 2.0 (the "License");
+-- you may not use this file except in compliance with the License.
+-- You may obtain a copy of the License at
+--
+--     http://www.apache.org/licenses/LICENSE-2.0
+--
+-- Unless required by applicable law or agreed to in writing, software
+-- distributed under the License is distributed on an "AS IS" BASIS,
+-- WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-- See the License for the specific language governing permissions and
+-- limitations under the License.
+--
+-- Synopsys VCS build command
+--
+-- @file        modules/sim/vcs.lua
+
+local config = import("@self.sim.config", { anonymous = true })
+local tools = import("@self.sim.tools", { anonymous = true })
+
+-- the language flags of vcs
+--
+-- vcs enables systemverilog with -sverilog, the older verilog standards are
+-- selected with +v2k (or the default verilog mode for 1995)
+local _LANGUAGES = {
+  ["v1364-1995"] = "",
+  ["v1364-2001"] = "+v2k",
+  ["v1364-2005"] = "+v2k",
+  ["v1800-2005"] = "-sverilog",
+  ["v1800-2009"] = "-sverilog",
+  ["v1800-2012"] = "-sverilog",
+  ["v1800-2017"] = "-sverilog",
+  ["v1800-2023"] = "-sverilog",
+}
+
+-- build the simulation executable with synopsys vcs
+function build(target, batchcmds, opt, sources)
+  local vcs = tools.tool(target, "vcs", "vcs")
+  local targetfile = config.absolute(target:targetfile())
+  local mdir = config.absolute(path.join(target:autogendir(), "sv", "vcs"))
+  local argv = { "-full64", "-timescale=1ns/1ps", "-Mdir=" .. mdir, "-o", targetfile }
+
+  local language = config.language(target)
+  local flag = _LANGUAGES[language]
+  if flag == nil then
+    raise(
+      "sv-devel: unknown language '%s' for vcs, supported: %s",
+      language,
+      table.concat(table.keys(_LANGUAGES), ", ")
+    )
+  end
+  if flag ~= "" then table.insert(argv, flag) end
+
+  local top = config.value(target, "sv.top")
+  if top then
+    table.insert(argv, "-top")
+    table.insert(argv, top)
+  end
+
+  for _, define in ipairs(config.defines(target)) do
+    table.insert(argv, "+define+" .. define)
+  end
+  for _, dir in ipairs(config.includedirs(target)) do
+    table.insert(argv, "+incdir+" .. dir)
+  end
+  table.join2(argv, config.flags(target, "vcs"))
+  table.join2(argv, sources)
+
+  batchcmds:mkdir(mdir)
+  batchcmds:mkdir(path.directory(targetfile))
+  batchcmds:show_progress(
+    opt.progress,
+    "${color.build.target}building.vcs %s",
+    path.filename(targetfile)
+  )
+  batchcmds:vrunv(vcs, argv)
+  batchcmds:add_depfiles(sources)
+  batchcmds:set_depmtime(os.mtime(targetfile))
+  batchcmds:set_depcache(target:dependfile(targetfile))
+end

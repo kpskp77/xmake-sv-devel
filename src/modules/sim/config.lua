@@ -1,0 +1,219 @@
+--!A cross-platform build utility based on Lua
+--
+-- Licensed under the Apache License, Version 2.0 (the "License");
+-- you may not use this file except in compliance with the License.
+-- You may obtain a copy of the License at
+--
+--     http://www.apache.org/licenses/LICENSE-2.0
+--
+-- Unless required by applicable law or agreed to in writing, software
+-- distributed under the License is distributed on an "AS IS" BASIS,
+-- WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-- See the License for the specific language governing permissions and
+-- limitations under the License.
+--
+-- SystemVerilog target configuration helpers
+--
+-- @file        modules/sim/config.lua
+
+import("core.base.hashset")
+
+local metadata = import("@self.sim.metadata", { anonymous = true })
+
+local _DEFAULT_LANGUAGE = "v1800-2012"
+
+-- flatten the given values, they can be nested by add_values()
+local function _flatten(list, values)
+  for _, value in ipairs(table.wrap(values)) do
+    if type(value) == "table" then
+      _flatten(list, value)
+    elseif value ~= nil then
+      table.insert(list, value)
+    end
+  end
+  return list
+end
+
+-- get all values of the given name
+local function _values(target, name)
+  return _flatten({}, target:values(name))
+end
+
+-- get the last value of the given name
+local function _value(target, name)
+  local values = _values(target, name)
+  return values[#values]
+end
+
+-- get the boolean value of the given name
+local function _value_boolean(target, name, default)
+  local value = _value(target, name)
+  if value == nil then return default end
+  return value == true or value == "true" or value == "yes" or value == 1
+end
+
+-- get all values of the given name
+function values(target, name)
+  return _values(target, name)
+end
+
+-- get the last value of the given name
+function value(target, name)
+  return _value(target, name)
+end
+
+-- get the boolean value of the given name
+function value_boolean(target, name, default)
+  return _value_boolean(target, name, default)
+end
+
+-- get the language of the target, e.g. v1800-2012
+function language(target)
+  local languages = target:get("languages")
+  if languages then
+    for _, language in ipairs(languages) do
+      if language:startswith("v") then return language end
+    end
+  end
+  return _DEFAULT_LANGUAGE
+end
+
+-- get all defines of the target (including the ones exported by ip packages)
+function defines(target)
+  local defines = {}
+  local seen = hashset.new()
+  local function add(define)
+    if not seen:has(define) then
+      seen:insert(define)
+      table.insert(defines, define)
+    end
+  end
+  for _, define in ipairs(table.wrap(target:get("defines"))) do
+    add(define)
+  end
+  for _, define in ipairs(target:data("sv.ipdefines") or {}) do
+    add(define)
+  end
+  for _, define in ipairs(target:data("sv.depdefines") or {}) do
+    add(define)
+  end
+  return defines
+end
+
+-- get all include dirs of the target (including the ones exported by ip packages)
+function includedirs(target)
+  local incdirs = {}
+  local seen = hashset.new()
+  local function add(dir)
+    if dir and not seen:has(dir) then
+      seen:insert(dir)
+      table.insert(incdirs, dir)
+    end
+  end
+  for _, dir in ipairs(table.wrap(target:get("includedirs"))) do
+    add(dir)
+  end
+  for _, dir in ipairs(target:data("sv.ipincdirs") or {}) do
+    add(dir)
+  end
+  for _, dir in ipairs(target:data("sv.depincdirs") or {}) do
+    add(dir)
+  end
+  return incdirs
+end
+
+-- get the ordered source files: ip package sources, local dependency sources,
+-- then the target's own sources
+function sourcefiles(target)
+  local sources = {}
+  local seen = hashset.new()
+  local function add(file)
+    local key = file:lower()
+    if not seen:has(key) then
+      seen:insert(key)
+      table.insert(sources, file)
+    end
+  end
+  for _, key in ipairs({ "sv.ipfiles", "sv.depfiles" }) do
+    for _, file in ipairs(target:data(key) or {}) do
+      add(file)
+    end
+  end
+  local own = {}
+  for _, sourcebatch in pairs(target:sourcebatches()) do
+    for _, file in ipairs(table.wrap(sourcebatch.sourcefiles)) do
+      if metadata.is_source(file) then table.insert(own, file) end
+    end
+  end
+  table.sort(own)
+  for _, file in ipairs(own) do
+    add(file)
+  end
+  return sources
+end
+
+-- get the simulator, iverilog, verilator or vcs
+function simulator(target)
+  local simulator = target:data("sv.simulator") or _value(target, "sv.simulator") or "iverilog"
+  if simulator ~= "iverilog" and simulator ~= "verilator" and simulator ~= "vcs" then
+    raise("unknown sv simulator '%s', supported simulators: iverilog, verilator, vcs", simulator)
+  end
+  return simulator
+end
+
+-- select the toolchain if the user does not set one: prefer the given package
+function select_toolchain(target, simulator)
+  if #table.wrap(target:get("toolchains")) > 0 then return end
+  local haspkg = false
+  local pkgs = target:pkgs()
+  if pkgs then
+    for _, package in ipairs(pkgs) do
+      if package:name() == simulator then
+        haspkg = true
+        break
+      end
+    end
+  end
+  -- vcs is provided by this addon as an addon toolchain, the builtin ones
+  -- (iverilog, verilator) live in xmake itself
+  local toolchain = simulator
+  if simulator == "vcs" then toolchain = "@addon/sv-devel/vcs" end
+  if haspkg then
+    target:set("toolchains", toolchain .. "@" .. simulator)
+  else
+    target:set("toolchains", toolchain)
+  end
+end
+
+-- get the flags of the given simulator
+function flags(target, simulator)
+  local flags = {}
+  table.join2(flags, _values(target, "sv.flags"))
+  table.join2(flags, _values(target, simulator .. ".flags"))
+  return flags
+end
+
+-- get the absolute path from the given project-relative path
+function absolute(p)
+  if path.is_absolute(p) then return path.normalize(p) end
+  return path.normalize(path.join(os.projectdir(), p))
+end
+
+-- write the file list which can also be consumed by other simulators
+function write_filelist(target, sources)
+  if not _value_boolean(target, "sv.filelist", true) then return nil end
+  local filelist = path.join(target:autogendir(), "sv", target:name() .. ".f")
+  local lines = { "// generated by xmake-sv-devel, do not edit" }
+  for _, dir in ipairs(includedirs(target)) do
+    table.insert(lines, "+incdir+" .. dir)
+  end
+  for _, define in ipairs(defines(target)) do
+    table.insert(lines, "+define+" .. define)
+  end
+  for _, source in ipairs(sources) do
+    table.insert(lines, source)
+  end
+  os.mkdir(path.directory(filelist))
+  io.writefile(filelist, table.concat(lines, "\n") .. "\n")
+  return filelist
+end
