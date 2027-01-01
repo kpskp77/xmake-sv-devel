@@ -1,5 +1,7 @@
 # xmake-sv-devel
 
+English | [简体中文](README_zh.md)
+
 SystemVerilog package management and simulation for [xmake](https://xmake.io), implemented as a native xmake addon.
 
 `xmake-sv-devel` teaches xmake how to build and run a simulation from SystemVerilog sources, and it treats the SystemVerilog IP you depend on as xmake packages: `add_requires()` resolves, installs and locks the IP, and the addon automatically collects its sources, include directories and defines.
@@ -106,7 +108,7 @@ A manifest is also the only way to export defines and additional include directo
 
 | value | default | description |
 | --- | --- | --- |
-| `sv.simulator` | `iverilog` | simulator backend: `iverilog`, `verilator` or `vcs` (`sv.backend` is accepted as an alias) |
+| `sv.simulator` | `iverilog` | simulator backend: `iverilog`, `verilator` or `vcs` |
 | `sv.top` | - | top module; required by verilator, optional `-s` for iverilog / `-top` for vcs |
 | `sv.flags` | - | extra flags for the simulator, values can be added multiple times |
 | `sv.plusargs` | - | plusargs passed to `xmake run` before the CLI arguments |
@@ -142,7 +144,7 @@ end
 | `set_timing(enabled)` | `set_values("sv.timing", enabled)` |
 | `set_filelist(enabled)` | `set_values("sv.filelist", enabled)` |
 
-The generic `add_values()` form still works and is useful when the addon API file has not been included. `sv.backend` remains accepted as a compatibility alias of `sv.simulator`.
+The generic `add_values()` form still works and is useful when the addon API file has not been included.
 
 ```lua
 target("tb")

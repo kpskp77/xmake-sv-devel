@@ -1,5 +1,7 @@
 # xmake-sv-devel
 
+[English](README.md) | 简体中文
+
 基于 [xmake](https://xmake.io) 原生 addon 插件机制实现的 SystemVerilog 包管理与仿真构建。
 
 `xmake-sv-devel` 让 xmake 能够直接构建并运行 SystemVerilog 仿真，同时把所依赖的 SystemVerilog IP 当作 xmake 包来管理：`add_requires()` 负责解析、安装和锁定 IP，addon 自动收集该 IP 的源码、include 目录和宏定义。
@@ -106,7 +108,7 @@ return {
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `sv.simulator` | `iverilog` | 仿真后端：`iverilog`、`verilator` 或 `vcs`（兼容别名 `sv.backend`） |
+| `sv.simulator` | `iverilog` | 仿真后端：`iverilog`、`verilator` 或 `vcs` |
 | `sv.top` | - | 顶层模块；verilator 必需，iverilog 可选（`-s`），vcs 可选（`-top`） |
 | `sv.flags` | - | 传给仿真器的额外参数，可多次添加 |
 | `sv.plusargs` | - | `xmake run` 时传给仿真的 plusargs（在命令行参数之前） |
@@ -142,7 +144,7 @@ end
 | `set_timing(enabled)` | `set_values("sv.timing", enabled)` |
 | `set_filelist(enabled)` | `set_values("sv.filelist", enabled)` |
 
-没有引入接口文件时，仍然可以使用通用的 `add_values()` 方式。`sv.backend` 作为 `sv.simulator` 的兼容别名继续可用。
+没有引入接口文件时，仍然可以使用通用的 `add_values()` 方式。
 
 ```lua
 target("tb")

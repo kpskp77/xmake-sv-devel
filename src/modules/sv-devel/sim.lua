@@ -187,31 +187,25 @@ function _sourcefiles(target)
   return sources
 end
 
--- get the simulator backend, iverilog, verilator or vcs
+-- get the simulator, iverilog, verilator or vcs
 --
--- `sv.simulator` is the canonical value, `sv.backend` is kept as an alias
---
-function _backend(target)
-  local backend = target:data("sv.simulator")
-    or target:data("sv.backend")
-    or _value(target, "sv.simulator")
-    or _value(target, "sv.backend")
-    or "iverilog"
-  if backend ~= "iverilog" and backend ~= "verilator" and backend ~= "vcs" then
-    raise("unknown sv backend '%s', supported backends: iverilog, verilator, vcs", backend)
+function _simulator(target)
+  local simulator = target:data("sv.simulator") or _value(target, "sv.simulator") or "iverilog"
+  if simulator ~= "iverilog" and simulator ~= "verilator" and simulator ~= "vcs" then
+    raise("unknown sv simulator '%s', supported simulators: iverilog, verilator, vcs", simulator)
   end
-  return backend
+  return simulator
 end
 
 -- select the toolchain if the user does not set one: prefer the given package
 --
-function _select_toolchain(target, backend)
+function _select_toolchain(target, simulator)
   if #table.wrap(target:get("toolchains")) > 0 then return end
   local haspkg = false
   local pkgs = target:pkgs()
   if pkgs then
     for _, package in ipairs(pkgs) do
-      if package:name() == backend then
+      if package:name() == simulator then
         haspkg = true
         break
       end
@@ -219,10 +213,10 @@ function _select_toolchain(target, backend)
   end
   -- vcs is provided by this addon as an addon toolchain, the builtin ones
   -- (iverilog, verilator) live in xmake itself
-  local toolchain = backend
-  if backend == "vcs" then toolchain = "@addon/sv-devel/vcs" end
+  local toolchain = simulator
+  if simulator == "vcs" then toolchain = "@addon/sv-devel/vcs" end
   if haspkg then
-    target:set("toolchains", toolchain .. "@" .. backend)
+    target:set("toolchains", toolchain .. "@" .. simulator)
   else
     target:set("toolchains", toolchain)
   end
@@ -261,11 +255,13 @@ end
 function on_load(target)
   target:set("kind", "binary")
 
-  local backend = _backend(target)
-  target:data_set("sv.simulator", backend)
-  if backend == "iverilog" and not target:get("extension") then target:set("extension", ".vvp") end
+  local simulator = _simulator(target)
+  target:data_set("sv.simulator", simulator)
+  if simulator == "iverilog" and not target:get("extension") then
+    target:set("extension", ".vvp")
+  end
 
-  _select_toolchain(target, backend)
+  _select_toolchain(target, simulator)
   _add_ip_packages(target)
 end
 
@@ -298,19 +294,19 @@ end
 
 -- get the tool from the given toolchain
 --
-function _tool(target, backend, name)
-  local toolchain = target:toolchain(backend)
+function _tool(target, simulator, name)
+  local toolchain = target:toolchain(simulator)
   if not toolchain then
     raise(
       'sv-devel: toolchain(%s) not found, please install %s or set_toolchains("%s")',
-      backend,
-      backend,
-      backend
+      simulator,
+      simulator,
+      simulator
     )
   end
   local tool = toolchain:config(name)
   if not tool or tool == "" then
-    raise("sv-devel: '%s' not found, please install %s first", name, backend)
+    raise("sv-devel: '%s' not found, please install %s first", name, simulator)
   end
   return tool
 end
@@ -384,7 +380,7 @@ function _build_verilator(target, batchcmds, opt, sources)
   local major = _verilator_major(target, verilator)
   if major < 5 then
     raise(
-      "sv-devel: verilator 5.0+ is required for the '--binary' simulator backend, please upgrade verilator"
+      "sv-devel: verilator 5.0+ is required for the '--binary' simulator, please upgrade verilator"
     )
   end
 
@@ -478,12 +474,12 @@ function _build_vcs(target, batchcmds, opt, sources)
   batchcmds:set_depcache(target:dependfile(targetfile))
 end
 
--- get the flags of the given backend
+-- get the flags of the given simulator
 --
-function _flags(target, backend)
+function _flags(target, simulator)
   local flags = {}
   table.join2(flags, _values(target, "sv.flags"))
-  table.join2(flags, _values(target, backend .. ".flags"))
+  table.join2(flags, _values(target, simulator .. ".flags"))
   return flags
 end
 
@@ -499,10 +495,10 @@ function build(target, batchcmds, opt)
   end
   _write_filelist(target, sources)
 
-  local backend = _backend(target)
-  if backend == "iverilog" then
+  local simulator = _simulator(target)
+  if simulator == "iverilog" then
     _build_iverilog(target, batchcmds, opt, sources)
-  elseif backend == "vcs" then
+  elseif simulator == "vcs" then
     _build_vcs(target, batchcmds, opt, sources)
   else
     _build_verilator(target, batchcmds, opt, sources)
@@ -521,7 +517,7 @@ function run(target)
   table.join2(args, _values(target, "sv.plusargs"))
   table.join2(args, table.wrap(option.get("arguments") or target:get("runargs")))
 
-  if _backend(target) == "iverilog" then
+  if _simulator(target) == "iverilog" then
     local vvp = _tool(target, "iverilog", "vvp")
     os.execv(vvp, table.join2({ "-n", targetfile }, args))
   else
