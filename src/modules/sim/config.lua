@@ -199,6 +199,11 @@ function absolute(p)
   return path.normalize(path.join(os.projectdir(), p))
 end
 
+-- get the syntax check cache path
+function check_cache(target)
+  return path.join(target:autogendir(), "sv", "check.stamp")
+end
+
 -- write the file list which can also be consumed by other simulators
 function write_filelist(target, sources)
   if not _value_boolean(target, "sv.filelist", true) then return nil end

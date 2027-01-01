@@ -37,7 +37,7 @@ function after_load(target)
   dependencies.after_load(target)
 end
 
--- load the target rule configuration
+-- load the simulation binary rule configuration
 function on_load(target)
   target:set("kind", "binary")
 
@@ -50,9 +50,24 @@ function on_load(target)
   config.select_toolchain(target, simulator)
 end
 
+-- load the IP library rule configuration
+function on_library_load(target)
+  target:set("kind", "headeronly")
+  target:data_set("sv.library", true)
+
+  local simulator = config.simulator(target)
+  target:data_set("sv.simulator", simulator)
+  config.select_toolchain(target, simulator)
+end
+
 -- build the simulation executable
 function build(target, batchcmds, opt)
   build_impl.build(target, batchcmds, opt)
+end
+
+-- check the syntax of the systemverilog sources
+function check(target, batchcmds, opt)
+  build_impl.check(target, batchcmds, opt)
 end
 
 -- run the simulation executable

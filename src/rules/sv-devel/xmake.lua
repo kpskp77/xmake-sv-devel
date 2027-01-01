@@ -62,10 +62,20 @@ end)
 rule("library", function()
   set_extensions(".sv", ".v", ".svh", ".vh")
 
-  -- an IP library is only installed as sources, it is never compiled here
   on_load(function(target)
-    target:set("kind", "headeronly")
-    target:data_set("sv.library", true)
+    import("@self.sim")
+    sim.on_library_load(target)
+  end)
+
+  after_load(function(target)
+    import("@self.sim")
+    sim.after_load(target)
+  end)
+
+  -- check the syntax without linking a simulation executable
+  on_buildcmd(function(target, batchcmds, opt)
+    import("@self.sim")
+    sim.check(target, batchcmds, opt)
   end)
 
   on_install(function(target)

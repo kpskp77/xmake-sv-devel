@@ -115,11 +115,11 @@ target("svip_counter")
 end
 ```
 
-当前阶段该库规则按 header-only target 安装，因此安装包时不会编译 SystemVerilog。它会把声明的文件复制到包安装目录，并保持相对于 IP 工程的路径不变，同时为 addon 写入内部包元数据。安装包时 xmake 仍会执行标准的 configure、build 和 install 流程。源码通过 `add_files()` 显式声明，不会通过扫描源码目录发现文件；IP 工程下未声明的测试平台或其他无关文件不会被处理。
+当前阶段该库规则按 header-only target 安装，不会产出编译后的库或仿真可执行文件，但在正常的 xmake build（包括安装包时）中会对源码执行纯语法检查：`iverilog -tnull`、`verilator --lint-only` 或 `vcs -parse_only`，并生成一个虚拟顶层模块。源码通过 `add_files()` 显式声明，不会通过扫描源码目录发现文件；IP 工程下未声明的测试平台或其他无关文件不会被处理。该规则会把声明的文件复制到包安装目录，保持相对于 IP 工程的路径不变，同时为 addon 写入内部包元数据。安装包时 xmake 仍会执行标准的 configure、build 和 install 流程。
 
 只有 `add_includedirs(..., { public = true })`、`add_defines(..., { public = true })` 以及对应的 `interface` 形式会导出给使用该包的目标。公开 include 目录必须位于 IP 工程目录内；addon 会把它们解析为相对于包安装目录的路径，并与公开宏定义和已安装源码一起传给仿真器。生成的元数据位于包安装目录下的 `share/sv-devel/`，属于 addon 的内部产物。
 
-IP 包可以通过标准包 `add_deps()` 依赖其他 IP 包；xmake 会安装这些依赖，addon 会按依赖顺序递归收集它们的元数据。
+IP 包可以通过标准包 `add_deps()` 依赖其他 IP 包；xmake 会安装这些依赖，addon 会按依赖顺序递归收集它们的元数据。IP 工程自身也应使用标准的 `add_requires()` 和 `add_packages()` 声明它使用的包，这样语法检查才能看到这些包的源码、公开 include 目录和宏定义。与其他 xmake 源码包一样，依赖包的 recipe 必须能从某个仓库获取（本地包可通过 `add_repositories()` 注册）。
 
 ## 同工程的库 target
 

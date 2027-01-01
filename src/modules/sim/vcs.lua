@@ -79,3 +79,39 @@ function build(target, batchcmds, opt, sources)
   batchcmds:set_depmtime(os.mtime(targetfile))
   batchcmds:set_depcache(target:dependfile(targetfile))
 end
+
+-- check the syntax of the systemverilog sources with vcs -parse_only
+function check(target, batchcmds, opt, sources)
+  local vcs = tools.tool(target, "vcs", "vcs")
+  local mdir = config.absolute(path.join(target:autogendir(), "sv", "check", "vcs"))
+  local output =
+    config.absolute(path.join(target:autogendir(), "sv", "check", target:name() .. ".simv"))
+  local argv = { "-full64", "-parse_only", "-timescale=1ns/1ps", "-Mdir=" .. mdir, "-o", output }
+
+  local language = config.language(target)
+  local flag = _LANGUAGES[language]
+  if flag == nil then
+    raise(
+      "sv-devel: unknown language '%s' for vcs, supported: %s",
+      language,
+      table.concat(table.keys(_LANGUAGES), ", ")
+    )
+  end
+  if flag ~= "" then table.insert(argv, flag) end
+
+  for _, define in ipairs(config.defines(target)) do
+    table.insert(argv, "+define+" .. define)
+  end
+  for _, dir in ipairs(config.includedirs(target)) do
+    table.insert(argv, "+incdir+" .. dir)
+  end
+  table.join2(argv, config.flags(target, "vcs"))
+  table.join2(argv, sources)
+
+  batchcmds:mkdir(mdir)
+  batchcmds:mkdir(path.directory(output))
+  batchcmds:show_progress(opt.progress, "${color.build.target}checking.vcs %s", target:name())
+  batchcmds:vrunv(vcs, argv)
+  batchcmds:add_depfiles(sources)
+  batchcmds:set_depcache(target:dependfile(config.check_cache(target)))
+end

@@ -5,28 +5,7 @@ includes("@addon/sv-devel/sv")
 
 set_simulator(os.getenv("SV_TEST_SIMULATOR") or "iverilog")
 
-package("svip_multi_base", function()
-  set_sourcedir(path.join(os.scriptdir(), "ip/base"))
-  on_install(function(package)
-    import("package.tools.xmake").install(package)
-  end)
-end)
-
-package("svip_multi_wrapper", function()
-  set_sourcedir(path.join(os.scriptdir(), "ip/wrapper"))
-  add_deps("svip_multi_base")
-  on_install(function(package)
-    import("package.tools.xmake").install(package)
-  end)
-end)
-
-package("svip_multi_top", function()
-  set_sourcedir(path.join(os.scriptdir(), "ip/top"))
-  add_deps("svip_multi_wrapper")
-  on_install(function(package)
-    import("package.tools.xmake").install(package)
-  end)
-end)
+add_repositories("sv-packages repo", { rootdir = os.scriptdir() })
 
 add_requires("svip_multi_top")
 

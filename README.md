@@ -115,11 +115,11 @@ target("svip_counter")
 end
 ```
 
-The library rule is installed as a header-only target at this stage, so installing the package does not compile SystemVerilog. It copies the declared files into the package installdir, preserving their paths relative to the IP project, and writes internal package metadata for the addon. During package installation xmake still runs the normal configure, build and install flow. Sources are declared explicitly with `add_files()`; nothing is discovered by scanning source directories. Testbenches or other unrelated files under the IP project are ignored unless declared.
+The library rule is installed as a header-only target and never produces a compiled library or simulation executable, but during the normal xmake build (including package installation) it runs a syntax-only check: `iverilog -tnull`, `verilator --lint-only` or `vcs -parse_only`, with a generated dummy top module. Sources are declared explicitly with `add_files()`; nothing is discovered by scanning source directories. Testbenches or other unrelated files under the IP project are ignored unless declared. The rule copies the declared files into the package installdir, preserving their paths relative to the IP project, and writes internal package metadata for the addon. During package installation xmake still runs the normal configure, build and install flow.
 
 Only `add_includedirs(..., { public = true })`, `add_defines(..., { public = true })` and their `interface` variants are exported to consumer targets. Public include directories must be inside the IP project directory; the addon resolves them relative to the package installdir and passes them, together with the public defines and installed sources, to the simulator. The generated metadata lives under `share/sv-devel/` inside the package installdir and is an internal artifact of the addon.
 
-IP packages can depend on other IP packages with the standard package `add_deps()`; dependencies declared by a package are installed by xmake and their metadata is collected transitively in dependency order.
+IP packages can depend on other IP packages with the standard package `add_deps()`; dependencies declared by a package are installed by xmake and their metadata is collected transitively in dependency order. The IP project itself should also declare the packages it uses with the normal xmake `add_requires()` and `add_packages()`, so the syntax check sees their sources, public include directories and defines. As with any xmake source package, dependency recipes must be available from a repository (for local packages, use `add_repositories()`).
 
 ## Local library targets
 
