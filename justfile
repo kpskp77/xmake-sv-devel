@@ -13,8 +13,8 @@ list:
     xmake addon --list
 
 # run the test suite
-test:
-    xmake l tests/run.lua
+test *args:
+    xmake l tests/run.lua {{ args }}
 
 # format Lua and xmake files
 format:

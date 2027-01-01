@@ -15,6 +15,7 @@
 -- The tests of the sv addon
 --
 --   xmake l tests/run.lua
+--   xmake l tests/run.lua -v
 --
 -- The tests install the addon into an isolated xmake global directory under
 -- ./build and copy every test project into ./build/cases, so the user's
@@ -22,8 +23,12 @@
 -- source tree is refreshed on every run, while its build directory (including
 -- local package installs) is kept to speed up repeated test runs.
 --
+-- By default only the test progress and results are printed. Use -v to also
+-- stream the xmake, compiler and simulation output to stdout.
+--
 -- @file        tests/run.lua
 
+local verbose = false
 local scriptdir = path.absolute(os.scriptdir())
 local rootdir = path.directory(scriptdir)
 local projectsdir = path.join(scriptdir, "projects")
@@ -32,7 +37,11 @@ local projectsdir = path.join(scriptdir, "projects")
 local tmpdir = path.join(rootdir, "build")
 local globaldir = path.join(tmpdir, "global")
 
-function _xmake(args, dir, simulator)
+local function _quote(arg)
+  return "'" .. tostring(arg):gsub("'", "'\\''") .. "'"
+end
+
+function _xmake(args, dir, simulator, capture)
   local envs = { XMAKE_GLOBALDIR = globaldir }
   if simulator then envs.SV_TEST_SIMULATOR = simulator end
   -- the cases live under ./build, which is inside the addon project directory,
@@ -46,7 +55,40 @@ function _xmake(args, dir, simulator)
       table.insert(argv, args[i])
     end
   end
-  return os.iorunv("xmake", argv, { curdir = dir, envs = envs })
+  local command = "xmake"
+  for _, arg in ipairs(argv) do
+    command = command .. " " .. _quote(arg)
+  end
+  if verbose then
+    if not capture then
+      local ok, errors = os.execv("sh", { "-c", command .. " 2>&1" }, { curdir = dir, envs = envs })
+      if ok == nil then error("failed to run xmake: " .. tostring(errors)) end
+      if ok ~= 0 then error("xmake failed with exit code " .. tostring(ok)) end
+      return ""
+    end
+    -- keep the child output live on stdout while also capturing it for assertions
+    local outfile = os.tmpfile()
+    local statusfile = os.tmpfile()
+    local script = "{ "
+      .. command
+      .. "; echo $? > "
+      .. _quote(statusfile)
+      .. "; } 2>&1 | tee "
+      .. _quote(outfile)
+    local ok, errors = os.execv("sh", { "-c", script }, { curdir = dir, envs = envs })
+    local output = io.readfile(outfile) or ""
+    local status = tonumber((io.readfile(statusfile) or ""):match("%d+"))
+    os.rm(outfile)
+    os.rm(statusfile)
+    if ok == nil then error("failed to run xmake: " .. tostring(errors)) end
+    if status ~= 0 then
+      error("xmake failed with exit code " .. tostring(status) .. ":\n" .. output)
+    end
+    return output
+  end
+  local outdata = os.iorunv("xmake", argv, { curdir = dir, envs = envs })
+  if capture then return outdata or "" end
+  return ""
 end
 
 function _prepare_case_dir(dir)
@@ -63,6 +105,7 @@ function _run_case(case, simulator)
   local label = case.name .. " (" .. simulator .. ")"
   local dir = path.join(tmpdir, "cases", case.name .. "-" .. simulator)
   print("==> %s", label)
+  io.flush()
 
   _prepare_case_dir(dir)
   os.cp(path.join(projectsdir, case.name, "*"), dir)
@@ -70,14 +113,14 @@ function _run_case(case, simulator)
   _xmake({ "f", "-y", "-c" }, dir, simulator)
   _xmake({ "build", "-y" }, dir, simulator)
 
-  local out = _xmake({ "run", "-y", "tb" }, dir, simulator)
+  local out = _xmake({ "run", "-y", "tb" }, dir, simulator, true)
   assert(
     out:find(case.marker, 1, true),
     label .. ": the simulation did not finish successfully:\n" .. out
   )
 
   if case.plusargs then
-    out = _xmake({ "run", "-y", "tb", "--", "+EXTRA" }, dir, simulator)
+    out = _xmake({ "run", "-y", "tb", "--", "+EXTRA" }, dir, simulator, true)
     assert(
       out:find(case.plusargs, 1, true),
       label .. ": the plusargs were not passed to the simulation:\n" .. out
@@ -98,10 +141,14 @@ function _available(tool)
   return info and info.program ~= nil
 end
 
-function main()
+function main(...)
+  for _, arg in ipairs({ ... }) do
+    if arg == "-v" or arg == "--verbose" then verbose = true end
+  end
   os.mkdir(tmpdir)
   os.tryrm(path.join(globaldir, ".xmake", "addons"))
   print("==> install addon to %s", globaldir)
+  io.flush()
   _xmake({ "addon", "--install", "-y", rootdir }, rootdir)
   print("    ok")
 
