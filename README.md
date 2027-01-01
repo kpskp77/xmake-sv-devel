@@ -144,7 +144,7 @@ end
 | `set_timing(enabled)` | `set_values("sv.timing", enabled)` |
 | `set_filelist(enabled)` | `set_values("sv.filelist", enabled)` |
 
-The generic `add_values()` form still works and is useful when the addon API file has not been included.
+These are target-scoped APIs, but xmake also allows them in the global scope to set project-wide defaults for all targets; a target-level call overrides the corresponding global value. The generic `add_values()` form still works and is useful when the addon API file has not been included.
 
 ```lua
 target("tb")

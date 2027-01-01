@@ -14,7 +14,12 @@
 --
 -- The typed configuration APIs of the sv-devel addon:
 --
+-- They are registered as target-scoped APIs. Since the xmake project root
+-- scope is the target scope, they can also be called in the global scope to set
+-- defaults for all targets; a target-level call overrides the global one.
+--
 --   includes("@addon/sv-devel/sv")
+--
 --   target("tb")
 --       add_rules("@addon/sv-devel/binary")
 --       set_simulator("vcs")

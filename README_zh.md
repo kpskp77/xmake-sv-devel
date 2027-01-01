@@ -144,7 +144,7 @@ end
 | `set_timing(enabled)` | `set_values("sv.timing", enabled)` |
 | `set_filelist(enabled)` | `set_values("sv.filelist", enabled)` |
 
-没有引入接口文件时，仍然可以使用通用的 `add_values()` 方式。
+这些接口属于 target 作用域，但 xmake 也允许在全局作用域中调用它们，为所有 target 设置项目级默认值；同一配置项在 target 中的设置会覆盖全局设置。没有引入接口文件时，仍然可以使用通用的 `add_values()` 方式。
 
 ```lua
 target("tb")
