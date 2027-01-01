@@ -45,7 +45,6 @@ add_addons("sv-devel")
 
 `xmake.lua`：
 
-`xmake.lua`：
 
 ```lua
 set_project("hello-sv")
