@@ -18,7 +18,9 @@
 --
 -- The tests install the addon into an isolated xmake global directory under
 -- ./build and copy every test project into ./build/cases, so the user's
--- addons, packages and the addon repository are never touched.
+-- addons, packages and the addon repository are never touched. Each case's
+-- source tree is refreshed on every run, while its build directory (including
+-- local package installs) is kept to speed up repeated test runs.
 --
 -- @file        tests/run.lua
 
@@ -47,12 +49,22 @@ function _xmake(args, dir, simulator)
   return os.iorunv("xmake", argv, { curdir = dir, envs = envs })
 end
 
+function _prepare_case_dir(dir)
+  os.mkdir(dir)
+  for _, file in ipairs(os.files(path.join(dir, "*"))) do
+    if path.filename(file) ~= "build" then os.tryrm(file) end
+  end
+  for _, subdir in ipairs(os.dirs(path.join(dir, "*"))) do
+    if path.filename(subdir) ~= "build" then os.tryrm(subdir) end
+  end
+end
+
 function _run_case(case, simulator)
   local label = case.name .. " (" .. simulator .. ")"
   local dir = path.join(tmpdir, "cases", case.name .. "-" .. simulator)
   print("==> %s", label)
 
-  os.mkdir(dir)
+  _prepare_case_dir(dir)
   os.cp(path.join(projectsdir, case.name, "*"), dir)
 
   _xmake({ "f", "-y", "-c" }, dir, simulator)
@@ -87,7 +99,8 @@ function _available(tool)
 end
 
 function main()
-  os.tryrm(tmpdir)
+  os.mkdir(tmpdir)
+  os.tryrm(path.join(globaldir, ".xmake", "addons"))
   print("==> install addon to %s", globaldir)
   _xmake({ "addon", "--install", "-y", rootdir }, rootdir)
   print("    ok")
