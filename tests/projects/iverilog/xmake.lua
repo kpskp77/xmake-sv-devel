@@ -1,4 +1,4 @@
-set_project("sv-basic")
+set_project("sv-iverilog")
 set_version("0.1.0")
 
 package("svip_counter", function()

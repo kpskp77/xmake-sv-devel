@@ -91,7 +91,7 @@ function main()
   print("    ok")
 
   local cases = {
-    { name = "basic", plusargs = true, tool = "iverilog" },
+    { name = "iverilog", plusargs = true, tool = "iverilog" },
     { name = "verilator", plusargs = true, tool = "verilator" },
     { name = "vcs", plusargs = true, tool = "vcs" },
   }
