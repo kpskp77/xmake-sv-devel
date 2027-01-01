@@ -157,11 +157,14 @@ function main(...)
     { name = "deps", marker = "deps_tb: done" },
     { name = "packages", marker = "packages_tb: done" },
     { name = "mixed", marker = "mixed_tb: done" },
+    { name = "dpi", marker = "dpi_tb: done", simulators = { vcs = true } },
   }
   local simulators = { "iverilog", "verilator", "vcs" }
   for _, case in ipairs(cases) do
     for _, simulator in ipairs(simulators) do
-      if _available(simulator) then
+      if case.simulators and not case.simulators[simulator] then
+        -- the simulator cannot load DPI shared libraries
+      elseif _available(simulator) then
         _run_case(case, simulator)
       else
         print("==> %s (%s, skipped: not found)", case.name, simulator)

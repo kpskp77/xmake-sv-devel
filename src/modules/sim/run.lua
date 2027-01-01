@@ -29,6 +29,13 @@ function run(target)
   end
 
   local args = {}
+  if config.simulator(target) == "vcs" then
+    -- load the dependent C/C++ shared libraries as DPI libraries
+    for _, lib in ipairs(config.dpilibs(target)) do
+      table.insert(args, "-sv_lib")
+      table.insert(args, path.join(path.directory(lib), path.basename(lib)))
+    end
+  end
   table.join2(args, config.values(target, "sv.plusargs"))
   table.join2(args, table.wrap(option.get("arguments") or target:get("runargs")))
 

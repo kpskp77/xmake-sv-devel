@@ -18,6 +18,7 @@
 
 import("core.base.hashset")
 
+local config = import("@self.sim.config", { anonymous = true })
 local metadata = import("@self.sim.metadata", { anonymous = true })
 local packages = import("@self.sim.packages", { anonymous = true })
 
@@ -80,4 +81,36 @@ function after_load(target)
   end
   target:data_set("sv.depincdirs", incdirs)
   target:data_set("sv.depdefines", _dependency_values(target, "defines"))
+
+  -- collect the C/C++ shared libraries to load as DPI libraries: the ones
+  -- installed by packages and the local shared dependency targets
+  local dpilibs = {}
+  local libseen = hashset.new()
+  local function add_dpilib(file)
+    if not file then return end
+    local absolute = config.absolute(file)
+    local key = absolute:lower()
+    if not libseen:has(key) then
+      libseen:insert(key)
+      table.insert(dpilibs, absolute)
+    end
+  end
+  for _, file in ipairs(target:data("sv.ipdpilibs") or {}) do
+    add_dpilib(file)
+  end
+  for _, dep in ipairs(target:orderdeps()) do
+    if not dep:data("sv.library") and dep:kind() == "shared" then add_dpilib(dep:targetfile()) end
+  end
+  target:data_set("sv.dpilibs", dpilibs)
+
+  -- only vcs supports loading prebuilt DPI shared libraries at simulation time
+  if not target:data("sv.library") and #dpilibs > 0 then
+    local simulator = config.simulator(target)
+    if simulator ~= "vcs" then
+      raise(
+        "sv-devel: DPI libraries are only supported by the 'vcs' simulator, '%s' is not supported",
+        simulator
+      )
+    end
+  end
 end

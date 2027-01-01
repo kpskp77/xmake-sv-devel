@@ -6,8 +6,9 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 
 `xmake-sv-devel` teaches xmake how to build and run a simulation from SystemVerilog sources, and it treats the SystemVerilog IP you depend on as normal xmake source packages: `add_requires()` resolves, installs and locks the IP, and the addon collects its installed sources, public include directories and defines.
 
-- two rules: `add_rules("@addon/sv-devel/binary")` builds a simulation, `add_rules("@addon/sv-devel/library")` describes an IP library project
+- two rules: `add_rules("@addon/sv-devel/binary")` builds a simulation and `add_rules("@addon/sv-devel/library")` describes an IP library project
 - IP packages and local `add_deps()` library targets are compiled in automatically, no manual `add_files()` of dependency sources
+- native C/C++ shared library targets, and packages that install dynamic libraries, can be loaded by VCS as DPI libraries
 - backends: [Icarus Verilog](https://steveicarus.github.io/iverilog/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` passes plusargs and command line arguments to the simulation
 - generates a file list (`.f`) for other simulators and tools
@@ -141,6 +142,47 @@ target("tb")
 
 The binary target recursively collects the `.sv`/`.v` sources of its dependency targets which use the library rule, in dependency order, before its own sources. Public/interface include directories and defines from all dependencies are inherited by the target, matching the usual xmake `add_deps()` behavior. Circular dependencies are reported by xmake. No dependency sources need to be added to the consumer target with `add_files()`.
 
+## DPI libraries
+
+A simulation target can load C/C++ shared libraries as DPI libraries at runtime. The backend must be `vcs`: Icarus Verilog has no DPI support, and Verilator requires DPI C/C++ code to be compiled and linked into the simulation at build time, so using a DPI library with either backend is reported as an error.
+
+A local shared library target is declared as a normal xmake C/C++ target and added to the simulation target with `add_deps()`:
+
+```lua
+target("dpi_lib")
+    set_kind("shared")
+    add_files("dpi/*.c", "dpi/*.cpp")
+
+target("tb")
+    add_rules("@addon/sv-devel/binary")
+    add_files("src/tb.sv")
+    add_deps("dpi_lib")
+    add_values("sv.top", "tb")
+    add_values("sv.simulator", "vcs")
+```
+
+The library is compiled by the normal xmake C/C++ toolchain (for example external `gcc` / `g++`) and passed to `simv` as `-sv_lib <path>`, so the SystemVerilog sources can declare the functions with `import "DPI-C"`. No special DPI rule is needed. If the C/C++ code includes `svdpi.h`, add `$VCS_HOME/include` to its include directories in the usual way.
+
+A shared library can also be provided by a package. Its project target is another native C/C++ shared target:
+
+```lua
+target("svip_dpi")
+    set_kind("shared")
+    add_files("dpi/*.c", "dpi/*.cpp")
+```
+
+Consumers use it with the standard package dependency:
+
+```lua
+target("tb")
+    add_rules("@addon/sv-devel/binary")
+    add_files("src/tb.sv")
+    add_packages("svip_dpi")
+    add_values("sv.simulator", "vcs")
+```
+
+The addon discovers dynamic libraries installed by each package (under `lib/`, `bin/` or the package install directory), so a package recipe that compiles and installs a shared library directly with external `gcc` is also supported.
+
 ## Values
 
 | value | default | description |
@@ -229,7 +271,7 @@ just format     # format Lua and xmake files
 just install    # install the addon into the xmake global directory
 ```
 
-The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for multi-level local `add_deps()` library targets; `packages` for multi-level package `add_deps()`; `mixed` for combined `add_deps()` and `add_packages()`), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped). Nothing outside the temporary directory is touched.
+The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for multi-level local `add_deps()` library targets; `packages` for multi-level package `add_deps()`; `mixed` for combined `add_deps()` and `add_packages()`; `dpi` for local and packaged C/C++ DPI shared libraries), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped; the `dpi` case only runs with `vcs`). Nothing outside the temporary directory is touched.
 
 Layout:
 
@@ -245,6 +287,7 @@ tests/                               test runner and fixture projects (not insta
 ## Limitations
 
 - only simulation is supported; synthesis flows are not
+- DPI shared libraries are only supported by the `vcs` backend
 - verilator support uses `--binary`, so a C++ toolchain must be available
 - IP sources are compiled once per target, there is no shared IP object cache yet
 - IP packages are installed from source; prebuilt IP package installation is not supported yet

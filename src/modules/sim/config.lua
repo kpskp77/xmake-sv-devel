@@ -122,6 +122,11 @@ function includedirs(target)
   return incdirs
 end
 
+-- get the C/C++ DPI shared libraries required by the target
+function dpilibs(target)
+  return table.wrap(target:data("sv.dpilibs"))
+end
+
 -- get the ordered source files: ip package sources, local dependency sources,
 -- then the target's own sources
 function sourcefiles(target)
