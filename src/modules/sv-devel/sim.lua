@@ -21,7 +21,7 @@ import("core.base.option")
 import("@self.sv-devel.manifest")
 
 -- the packages which provide the simulators themselves
-local _TOOL_PACKAGES = hashset.of("iverilog", "verilator")
+local _TOOL_PACKAGES = hashset.of("iverilog", "verilator", "vcs")
 
 -- the source extensions we compile
 local _SOURCE_EXTS = hashset.of(".sv", ".v")
@@ -47,6 +47,22 @@ local _VERILATOR_LANGUAGES = {
   ["v1800-2012"] = "+1800-2012ext+v",
   ["v1800-2017"] = "+1800-2017ext+v",
   ["v1800-2023"] = "+1800-2023ext+v",
+}
+
+-- the language flags of vcs
+--
+-- vcs enables systemverilog with -sverilog, the older verilog standards are
+-- selected with +v2k (or the default verilog mode for 1995)
+--
+local _VCS_LANGUAGES = {
+  ["v1364-1995"] = "",
+  ["v1364-2001"] = "+v2k",
+  ["v1364-2005"] = "+v2k",
+  ["v1800-2005"] = "-sverilog",
+  ["v1800-2009"] = "-sverilog",
+  ["v1800-2012"] = "-sverilog",
+  ["v1800-2017"] = "-sverilog",
+  ["v1800-2023"] = "-sverilog",
 }
 
 local _DEFAULT_LANGUAGE = "v1800-2012"
@@ -171,12 +187,18 @@ function _sourcefiles(target)
   return sources
 end
 
--- get the backend, iverilog or verilator
+-- get the simulator backend, iverilog, verilator or vcs
+--
+-- `sv.simulator` is the canonical value, `sv.backend` is kept as an alias
 --
 function _backend(target)
-  local backend = target:data("sv.backend") or _value(target, "sv.backend") or "iverilog"
-  if backend ~= "iverilog" and backend ~= "verilator" then
-    raise("unknown sv backend '%s', supported backends: iverilog, verilator", backend)
+  local backend = target:data("sv.simulator")
+    or target:data("sv.backend")
+    or _value(target, "sv.simulator")
+    or _value(target, "sv.backend")
+    or "iverilog"
+  if backend ~= "iverilog" and backend ~= "verilator" and backend ~= "vcs" then
+    raise("unknown sv backend '%s', supported backends: iverilog, verilator, vcs", backend)
   end
   return backend
 end
@@ -195,10 +217,14 @@ function _select_toolchain(target, backend)
       end
     end
   end
+  -- vcs is provided by this addon as an addon toolchain, the builtin ones
+  -- (iverilog, verilator) live in xmake itself
+  local toolchain = backend
+  if backend == "vcs" then toolchain = "@addon/sv-devel/vcs" end
   if haspkg then
-    target:set("toolchains", backend .. "@" .. backend)
+    target:set("toolchains", toolchain .. "@" .. backend)
   else
-    target:set("toolchains", backend)
+    target:set("toolchains", toolchain)
   end
 end
 
@@ -236,7 +262,7 @@ function on_load(target)
   target:set("kind", "binary")
 
   local backend = _backend(target)
-  target:data_set("sv.backend", backend)
+  target:data_set("sv.simulator", backend)
   if backend == "iverilog" and not target:get("extension") then target:set("extension", ".vvp") end
 
   _select_toolchain(target, backend)
@@ -405,6 +431,53 @@ function _build_verilator(target, batchcmds, opt, sources)
   batchcmds:set_depcache(target:dependfile(targetfile))
 end
 
+-- build the simulation executable with synopsys vcs
+--
+function _build_vcs(target, batchcmds, opt, sources)
+  local vcs = _tool(target, "vcs", "vcs")
+  local targetfile = _absolute(target:targetfile())
+  local mdir = _absolute(path.join(target:autogendir(), "sv", "vcs"))
+  local argv = { "-full64", "-timescale=1ns/1ps", "-Mdir=" .. mdir, "-o", targetfile }
+
+  local language = _language(target) or _DEFAULT_LANGUAGE
+  local flag = _VCS_LANGUAGES[language]
+  if flag == nil then
+    raise(
+      "sv-devel: unknown language '%s' for vcs, supported: %s",
+      language,
+      table.concat(table.keys(_VCS_LANGUAGES), ", ")
+    )
+  end
+  if flag ~= "" then table.insert(argv, flag) end
+
+  local top = _value(target, "sv.top")
+  if top then
+    table.insert(argv, "-top")
+    table.insert(argv, top)
+  end
+
+  for _, define in ipairs(_defines(target)) do
+    table.insert(argv, "+define+" .. define)
+  end
+  for _, dir in ipairs(_includedirs(target)) do
+    table.insert(argv, "+incdir+" .. dir)
+  end
+  table.join2(argv, _flags(target, "vcs"))
+  table.join2(argv, sources)
+
+  batchcmds:mkdir(mdir)
+  batchcmds:mkdir(path.directory(targetfile))
+  batchcmds:show_progress(
+    opt.progress,
+    "${color.build.target}building.vcs %s",
+    path.filename(targetfile)
+  )
+  batchcmds:vrunv(vcs, argv)
+  batchcmds:add_depfiles(sources)
+  batchcmds:set_depmtime(os.mtime(targetfile))
+  batchcmds:set_depcache(target:dependfile(targetfile))
+end
+
 -- get the flags of the given backend
 --
 function _flags(target, backend)
@@ -426,8 +499,11 @@ function build(target, batchcmds, opt)
   end
   _write_filelist(target, sources)
 
-  if _backend(target) == "iverilog" then
+  local backend = _backend(target)
+  if backend == "iverilog" then
     _build_iverilog(target, batchcmds, opt, sources)
+  elseif backend == "vcs" then
+    _build_vcs(target, batchcmds, opt, sources)
   else
     _build_verilator(target, batchcmds, opt, sources)
   end

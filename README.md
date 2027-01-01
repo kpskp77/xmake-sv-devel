@@ -6,7 +6,7 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 
 - one rule: `add_rules("@addon/sv-devel/binary")`
 - IP packages are compiled in automatically, no manual `add_files()` of dependency sources
-- backends: [Icarus Verilog](http://iverilog.icarus.com/) and [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`)
+- backends: [Icarus Verilog](http://iverilog.icarus.com/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/design-verification/simulation/vcs.html)
 - `xmake run` passes plusargs and command line arguments to the simulation
 - generates a file list (`.f`) for other simulators and tools
 - IP source lists are declared by a small `sv.lua` manifest, or discovered by scanning the package
@@ -18,8 +18,9 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 | xmake | >= 3.1.2 (addons were introduced in 3.1.1) |
 | iverilog backend | Icarus Verilog >= 11 |
 | verilator backend | Verilator >= 5.0 (`--binary` and `--timing`) |
+| vcs backend | Synopsys VCS (64-bit, `-full64`) |
 
-The simulators can come from `PATH` or from xmake packages (`add_requires("iverilog")`, `add_requires("verilator")`).
+The simulators can come from `PATH` or from xmake packages (`add_requires("iverilog")`, `add_requires("verilator")`). VCS is detected from `PATH` (or `$VCS_HOME/bin`).
 
 ## Install
 
@@ -105,21 +106,50 @@ A manifest is also the only way to export defines and additional include directo
 
 | value | default | description |
 | --- | --- | --- |
-| `sv.backend` | `iverilog` | simulator backend: `iverilog` or `verilator` |
-| `sv.top` | - | top module; required by verilator, optional `-s` for iverilog |
+| `sv.simulator` | `iverilog` | simulator backend: `iverilog`, `verilator` or `vcs` (`sv.backend` is accepted as an alias) |
+| `sv.top` | - | top module; required by verilator, optional `-s` for iverilog / `-top` for vcs |
 | `sv.flags` | - | extra flags for the simulator, values can be added multiple times |
 | `sv.plusargs` | - | plusargs passed to `xmake run` before the CLI arguments |
 | `sv.timing` | `true` | pass `--timing` to verilator (needed for `#delays`) |
 | `sv.filelist` | `true` | generate `<target>.f` in the target autogen directory |
 
-`iverilog.flags` and `verilator.flags` are also accepted, so flags can be set for the backend independently of `sv.backend`.
+`iverilog.flags`, `verilator.flags` and `vcs.flags` are also accepted, so flags can be set for the backend independently of `sv.simulator`.
+
+### Typed configuration API
+
+The `sv.*` values can also be set through a clearer target API. Include the addon API file once in `xmake.lua`, then use `set_simulator`, `set_top`, etc. inside the target:
+
+```lua
+includes("@addon/sv-devel/sv")
+
+target("tb")
+    add_rules("@addon/sv-devel/binary")
+    add_files("src/*.sv")
+    add_packages("svip_counter")
+    set_simulator("vcs")
+    set_top("tb")
+    add_plusargs("+VERBOSE")
+    add_svflags("-debug_access+all")
+end
+```
+
+| API | equivalent value |
+| --- | --- |
+| `set_simulator(name)` | `set_values("sv.simulator", name)` |
+| `set_top(name)` | `set_values("sv.top", name)` |
+| `add_plusargs(...)` | `add_values("sv.plusargs", ...)` |
+| `add_svflags(...)` | `add_values("sv.flags", ...)` |
+| `set_timing(enabled)` | `set_values("sv.timing", enabled)` |
+| `set_filelist(enabled)` | `set_values("sv.filelist", enabled)` |
+
+The generic `add_values()` form still works and is useful when the addon API file has not been included. `sv.backend` remains accepted as a compatibility alias of `sv.simulator`.
 
 ```lua
 target("tb")
     add_rules("@addon/sv-devel/binary")
     add_files("src/*.sv")
     add_packages("svip_counter", "uvm")
-    add_values("sv.backend", "verilator")
+    add_values("sv.simulator", "verilator")
     add_values("sv.top", "tb")
     add_values("sv.plusargs", "+VERBOSE")
     add_values("verilator.flags", "--trace-vcd")
@@ -133,6 +163,7 @@ The rule sets the toolchain automatically:
 
 - `iverilog` or `verilator` from `PATH`
 - `iverilog@iverilog` / `verilator@verilator` if the target requires the package with the same name (`add_requires("iverilog")`)
+- `vcs` from `PATH` (or `$VCS_HOME/bin`), using the `@addon/sv-devel/vcs` toolchain provided by the addon
 
 If a target already declares a toolchain (`set_toolchains(...)`), the addon does not touch it.
 
@@ -157,7 +188,7 @@ Disable it with `add_values("sv.filelist", false)`.
 xmake l tests/run.lua
 ```
 
-The tests install the addon into a temporary xmake global directory, copy every fixture project into a temporary directory, and check both backends, the manifest, the fallback scan, plusargs and the file list. Nothing outside the temporary directory is touched.
+The tests install the addon into a temporary xmake global directory, copy every fixture project into a temporary directory, and check all backends (unavailable simulators are skipped), the manifest, the fallback scan, plusargs and the file list. Nothing outside the temporary directory is touched.
 
 Layout:
 
@@ -166,6 +197,8 @@ addon.lua                            the addon manifest (set_sourcedir("src"))
 src/rules/sv-devel/xmake.lua         the rule("@addon/sv-devel/binary")
 src/modules/sv-devel/manifest.lua    sv.lua loading and fallback scan
 src/modules/sv-devel/sim.lua         dependency collection, build and run
+src/toolchains/vcs/xmake.lua         the Synopsys VCS toolchain
+src/includes/sv/xmake.lua            typed target configuration APIs
 tests/                               test runner and fixture projects (not installed)
 ```
 
@@ -175,7 +208,7 @@ tests/                               test runner and fixture projects (not insta
 - verilator support uses `--binary`, so a C++ toolchain must be available
 - IP sources are compiled once per target, there is no shared IP object cache yet
 - only packages added directly to the target are scanned, transitive package dependencies are not yet
-- no VCS / Questa / Xcelium backends yet
+- no Questa / Xcelium backends yet
 
 ## License
 

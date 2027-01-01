@@ -6,7 +6,7 @@
 
 - 只需要一条规则：`add_rules("@addon/sv-devel/binary")`
 - IP 包源码自动参与编译，无需手动 `add_files()` 依赖源码
-- 后端支持 [Icarus Verilog](http://iverilog.icarus.com/) 与 [Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）
+- 后端支持 [Icarus Verilog](http://iverilog.icarus.com/)、[Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）与 [Synopsys VCS](https://www.synopsys.com/design-verification/simulation/vcs.html)
 - `xmake run` 会把 plusargs 和命令行参数传给仿真
 - 生成 filelist（`.f`），方便对接其他仿真器或工具
 - IP 源码清单由简单的 `sv.lua` 描述，或通过扫描包目录自动发现
@@ -18,8 +18,9 @@
 | xmake | >= 3.1.2（addon 自 3.1.1 起支持） |
 | iverilog 后端 | Icarus Verilog >= 11 |
 | verilator 后端 | Verilator >= 5.0（需要 `--binary` 与 `--timing`） |
+| vcs 后端 | Synopsys VCS（64 位，使用 `-full64`） |
 
-仿真器可以来自 `PATH`，也可以来自 xmake 包（`add_requires("iverilog")`、`add_requires("verilator")`）。
+仿真器可以来自 `PATH`，也可以来自 xmake 包（`add_requires("iverilog")`、`add_requires("verilator")`）。VCS 从 `PATH`（或 `$VCS_HOME/bin`）中查找。
 
 ## 安装
 
@@ -105,21 +106,50 @@ return {
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `sv.backend` | `iverilog` | 仿真后端：`iverilog` 或 `verilator` |
-| `sv.top` | - | 顶层模块；verilator 必需，iverilog 可选（`-s`） |
+| `sv.simulator` | `iverilog` | 仿真后端：`iverilog`、`verilator` 或 `vcs`（兼容别名 `sv.backend`） |
+| `sv.top` | - | 顶层模块；verilator 必需，iverilog 可选（`-s`），vcs 可选（`-top`） |
 | `sv.flags` | - | 传给仿真器的额外参数，可多次添加 |
 | `sv.plusargs` | - | `xmake run` 时传给仿真的 plusargs（在命令行参数之前） |
 | `sv.timing` | `true` | 给 verilator 传 `--timing`（仿真 `#delay` 必需） |
 | `sv.filelist` | `true` | 在 target autogen 目录生成 `<target>.f` |
 
-同时也接受 `iverilog.flags` 和 `verilator.flags`，这样可以不依赖 `sv.backend` 单独为某个后端设置参数。
+同时也接受 `iverilog.flags`、`verilator.flags` 和 `vcs.flags`，这样可以不依赖 `sv.simulator` 单独为某个后端设置参数。
+
+### 类型化配置接口
+
+上面的 `sv.*` 配置项也可以通过更明确的 target 接口设置。在 `xmake.lua` 中引入一次 addon 接口文件，然后在 target 中使用 `set_simulator`、`set_top` 等：
+
+```lua
+includes("@addon/sv-devel/sv")
+
+target("tb")
+    add_rules("@addon/sv-devel/binary")
+    add_files("src/*.sv")
+    add_packages("svip_counter")
+    set_simulator("vcs")
+    set_top("tb")
+    add_plusargs("+VERBOSE")
+    add_svflags("-debug_access+all")
+end
+```
+
+| 接口 | 等价配置项 |
+| --- | --- |
+| `set_simulator(name)` | `set_values("sv.simulator", name)` |
+| `set_top(name)` | `set_values("sv.top", name)` |
+| `add_plusargs(...)` | `add_values("sv.plusargs", ...)` |
+| `add_svflags(...)` | `add_values("sv.flags", ...)` |
+| `set_timing(enabled)` | `set_values("sv.timing", enabled)` |
+| `set_filelist(enabled)` | `set_values("sv.filelist", enabled)` |
+
+没有引入接口文件时，仍然可以使用通用的 `add_values()` 方式。`sv.backend` 作为 `sv.simulator` 的兼容别名继续可用。
 
 ```lua
 target("tb")
     add_rules("@addon/sv-devel/binary")
     add_files("src/*.sv")
     add_packages("svip_counter", "uvm")
-    add_values("sv.backend", "verilator")
+    add_values("sv.simulator", "verilator")
     add_values("sv.top", "tb")
     add_values("sv.plusargs", "+VERBOSE")
     add_values("verilator.flags", "--trace-vcd")
@@ -133,6 +163,7 @@ target("tb")
 
 - 来自 `PATH` 的 `iverilog` / `verilator`
 - 如果 target 依赖了同名包（`add_requires("iverilog")`），则使用 `iverilog@iverilog` / `verilator@verilator`
+- 来自 `PATH`（或 `$VCS_HOME/bin`）的 `vcs`，使用 addon 提供的 `@addon/sv-devel/vcs` 工具链
 
 如果 target 已经通过 `set_toolchains(...)` 指定了工具链，addon 不会覆盖。
 
@@ -157,7 +188,7 @@ cat build/.gens/tb/linux/x86_64/release/sv/tb.f
 xmake l tests/run.lua
 ```
 
-测试会把 addon 安装到临时 xmake 全局目录，把每个 fixture 工程复制到临时目录中，并验证两种后端、清单、回退扫描、plusargs 和 filelist。临时目录之外不会有任何改动。
+测试会把 addon 安装到临时 xmake 全局目录，把每个 fixture 工程复制到临时目录中，并验证三种后端（未安装的仿真器会跳过）、清单、回退扫描、plusargs 和 filelist。临时目录之外不会有任何改动。
 
 目录结构：
 
@@ -166,6 +197,8 @@ addon.lua                            addon 清单（set_sourcedir("src")）
 src/rules/sv-devel/xmake.lua         rule("@addon/sv-devel/binary")
 src/modules/sv-devel/manifest.lua    sv.lua 加载与回退扫描
 src/modules/sv-devel/sim.lua         依赖收集、构建与运行
+src/toolchains/vcs/xmake.lua         Synopsys VCS 工具链
+src/includes/sv/xmake.lua            类型化 target 配置接口
 tests/                               测试脚本与 fixture 工程（不会被安装）
 ```
 
@@ -175,7 +208,7 @@ tests/                               测试脚本与 fixture 工程（不会被�
 - verilator 后端使用 `--binary`，因此需要可用的 C++ 工具链
 - IP 源码对每个 target 各编译一次，暂无共享的 IP 编译缓存
 - 目前只扫描直接添加到 target 上的包，暂不支持包的传递依赖
-- 暂不支持 VCS / Questa / Xcelium 后端
+- 暂不支持 Questa / Xcelium 后端
 
 ## 许可证
 

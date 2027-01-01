@@ -16,27 +16,34 @@
 --
 --   xmake l tests/run.lua
 --
--- The tests install the addon into a temporary xmake global directory and copy
--- every test project into a temporary directory, so the user's addons,
--- packages and the addon repository are never touched.
+-- The tests install the addon into an isolated xmake global directory under
+-- ./build and copy every test project into ./build/cases, so the user's
+-- addons, packages and the addon repository are never touched.
 --
 -- @file        tests/run.lua
 
-local scriptdir = os.scriptdir()
+local scriptdir = path.absolute(os.scriptdir())
 local rootdir = path.directory(scriptdir)
 local projectsdir = path.join(scriptdir, "projects")
 
--- use an isolated global dir, e.g. for addons and packages
-local tmpdir = path.join(
-  os.tmpdir(),
-  "xmake-sv-test",
-  tostring(os.time()) .. "-" .. tostring(math.random(100000))
-)
+-- use ./build as the test directory, e.g. for addons, packages and cases
+local tmpdir = path.join(rootdir, "build")
 local globaldir = path.join(tmpdir, "global")
 
 function _xmake(args, dir)
   local envs = { XMAKE_GLOBALDIR = globaldir }
-  return os.iorunv("xmake", args, { curdir = dir, envs = envs })
+  -- the cases live under ./build, which is inside the addon project directory,
+  -- so we need `-P .` to force xmake to use the case's own xmake.lua
+  local argv = {}
+  if #args > 0 then
+    table.insert(argv, args[1])
+    table.insert(argv, "-P")
+    table.insert(argv, ".")
+    for i = 2, #args do
+      table.insert(argv, args[i])
+    end
+  end
+  return os.iorunv("xmake", argv, { curdir = dir, envs = envs })
 end
 
 function _run_case(case)
@@ -69,6 +76,14 @@ function _run_case(case)
   print("    ok")
 end
 
+function _available(tool)
+  import("lib.detect.find_tool")
+  local opt = {}
+  if tool == "vcs" then opt.check = "-ID" end
+  local info = find_tool(tool, opt)
+  return info and info.program ~= nil
+end
+
 function main()
   os.tryrm(tmpdir)
   print("==> install addon to %s", globaldir)
@@ -76,14 +91,18 @@ function main()
   print("    ok")
 
   local cases = {
-    { name = "basic", plusargs = true },
-    { name = "verilator", plusargs = true },
-    { name = "scan", plusargs = false },
+    { name = "basic", plusargs = true, tool = "iverilog" },
+    { name = "verilator", plusargs = true, tool = "verilator" },
+    { name = "vcs", plusargs = true, tool = "vcs" },
+    { name = "scan", plusargs = false, tool = "iverilog" },
   }
   for _, case in ipairs(cases) do
-    _run_case(case)
+    if _available(case.tool) then
+      _run_case(case)
+    else
+      print("==> %s (skipped: %s not found)", case.name, case.tool)
+    end
   end
 
-  os.tryrm(tmpdir)
   print("all tests passed!")
 end

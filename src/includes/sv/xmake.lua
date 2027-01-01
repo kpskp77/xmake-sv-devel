@@ -1,0 +1,68 @@
+--!A cross-platform build utility based on Lua
+--
+-- Licensed under the Apache License, Version 2.0 (the "License");
+-- you may not use this file except in compliance with the License.
+-- You may obtain a copy of the License at
+--
+--     http://www.apache.org/licenses/LICENSE-2.0
+--
+-- Unless required by applicable law or agreed to in writing, software
+-- distributed under the License is distributed on an "AS IS" BASIS,
+-- WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-- See the License for the specific language governing permissions and
+-- limitations under the License.
+--
+-- The typed configuration APIs of the sv-devel addon:
+--
+--   includes("@addon/sv-devel/sv")
+--   target("tb")
+--       add_rules("@addon/sv-devel/binary")
+--       set_simulator("vcs")
+--       set_top("tb")
+--       add_plusargs("+EXTRA")
+--   end
+--
+-- @file        includes/sv/xmake.lua
+
+local apis = {
+  values = {
+    {
+      "target.set_simulator",
+      function(interp, simulator)
+        interp:api_call("set_values", "sv.simulator", simulator)
+      end,
+    },
+    {
+      "target.set_top",
+      function(interp, top)
+        interp:api_call("set_values", "sv.top", top)
+      end,
+    },
+    {
+      "target.add_plusargs",
+      function(interp, ...)
+        interp:api_call("add_values", "sv.plusargs", ...)
+      end,
+    },
+    {
+      "target.add_svflags",
+      function(interp, ...)
+        interp:api_call("add_values", "sv.flags", ...)
+      end,
+    },
+    {
+      "target.set_timing",
+      function(interp, enabled)
+        interp:api_call("set_values", "sv.timing", enabled)
+      end,
+    },
+    {
+      "target.set_filelist",
+      function(interp, enabled)
+        interp:api_call("set_values", "sv.filelist", enabled)
+      end,
+    },
+  },
+}
+
+interp_add_scopeapis(apis)
