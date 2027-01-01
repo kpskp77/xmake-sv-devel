@@ -1,0 +1,6 @@
+`ifndef MULTI_BASE_PKG_SVH
+`define MULTI_BASE_PKG_SVH
+
+`define MULTI_BASE_HEADER_VALUE 2
+
+`endif

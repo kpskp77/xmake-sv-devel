@@ -1,0 +1,6 @@
+`ifndef MULTI_WRAPPER_PKG_SVH
+`define MULTI_WRAPPER_PKG_SVH
+
+`define MULTI_WRAPPER_HEADER_VALUE 4
+
+`endif

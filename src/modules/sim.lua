@@ -262,9 +262,75 @@ end
 
 -- resolve a package-exported path against the package installdir
 --
-function _package_path(package, p)
+function _package_path(installdir, p)
   if path.is_absolute(p) then return path.normalize(p) end
-  return path.normalize(path.join(package:installdir(), p))
+  return path.normalize(path.join(installdir, p))
+end
+
+-- load the xmake manifest of an installed package
+--
+local function _load_package_manifest(installdir)
+  local filepath = path.join(installdir, "manifest.txt")
+  if not os.isfile(filepath) then return nil end
+  local manifest, errors = io.load(filepath)
+  if not manifest then
+    raise("sv-devel: invalid package manifest %s: %s", filepath, errors or "unknown error")
+  end
+  return manifest
+end
+
+-- resolve the install directory of a package dependency from its manifest entry
+--
+local function _dependency_installdir(installdir, name, info)
+  if not info or not info.buildhash then return nil end
+  local root = installdir
+  for _ = 1, 4 do
+    root = path.directory(root)
+  end
+  local dirname = name:lower():gsub("::", "_")
+  return path.join(
+    root,
+    dirname:sub(1, 1):lower(),
+    dirname,
+    info.version or "latest",
+    info.buildhash
+  )
+end
+
+-- collect the target's packages and the packages of its local dependency
+-- targets in dependency order, including transitive package dependencies
+--
+local function _target_packages(target)
+  local packages = {}
+  local seen = hashset.new()
+
+  local function add_package(name, installdir)
+    if not installdir or seen:has(installdir) then return end
+    seen:insert(installdir)
+    local manifest = _load_package_manifest(installdir)
+    if manifest and manifest.deps then
+      local depnames = {}
+      for depname in pairs(manifest.deps) do
+        table.insert(depnames, depname)
+      end
+      table.sort(depnames)
+      for _, depname in ipairs(depnames) do
+        local depdir = _dependency_installdir(installdir, depname, manifest.deps[depname])
+        if depdir and os.isdir(depdir) then add_package(depname, depdir) end
+      end
+    end
+    table.insert(packages, { name = name, installdir = installdir })
+  end
+
+  for _, package in ipairs(target:orderpkgs()) do
+    add_package(package:name(), package:installdir())
+  end
+  for _, dep in ipairs(target:orderdeps()) do
+    for _, package in ipairs(dep:orderpkgs()) do
+      add_package(package:name(), package:installdir())
+    end
+  end
+  return packages
 end
 
 -- collect the systemverilog sources and values of the ip packages the target
@@ -272,12 +338,12 @@ end
 --
 function _add_ip_packages(target)
   local files, incdirs, defines = {}, {}, {}
-  for _, package in ipairs(target:orderpkgs()) do
-    if not _TOOL_PACKAGES:has(package:name()) then
-      local metadata = load_metadata(package:installdir())
+  for _, package in ipairs(_target_packages(target)) do
+    if not _TOOL_PACKAGES:has(package.name) then
+      local metadata = load_metadata(package.installdir)
       if metadata then
         for _, source in ipairs(table.wrap(metadata.sources)) do
-          local file = _package_path(package, source)
+          local file = _package_path(package.installdir, source)
           if not os.isfile(file) then
             raise("sv-devel: package source '%s' not found: %s", source, file)
           end
@@ -285,7 +351,7 @@ function _add_ip_packages(target)
         end
         for _, name in ipairs({ "includedirs", "sysincludedirs" }) do
           for _, dir in ipairs(table.wrap(metadata[name])) do
-            table.insert(incdirs, _package_path(package, dir))
+            table.insert(incdirs, _package_path(package.installdir, dir))
           end
         end
         for _, define in ipairs(table.wrap(metadata.defines)) do
@@ -321,6 +387,8 @@ end
 -- collect the sources and public values of local library dependencies
 --
 function after_load(target)
+  _add_ip_packages(target)
+
   local files = {}
   local seen = hashset.new()
   local function add(file)
@@ -372,7 +440,6 @@ function on_load(target)
   end
 
   _select_toolchain(target, simulator)
-  _add_ip_packages(target)
 end
 
 -- write the file list which can also be consumed by other simulators

@@ -1,0 +1,10 @@
+set_project("svip_multi_base")
+set_version("0.1.0")
+
+target("svip_multi_base", function()
+  add_rules("@addon/sv-devel/library")
+  add_files("rtl/base_pkg.sv")
+  add_headerfiles("rtl/include/**.svh")
+  add_includedirs("rtl/include", { public = true })
+  add_defines("MULTI_BASE_DEFINE=3", { public = true })
+end)

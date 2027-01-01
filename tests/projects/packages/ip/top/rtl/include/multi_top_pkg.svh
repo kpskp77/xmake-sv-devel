@@ -1,0 +1,6 @@
+`ifndef MULTI_TOP_PKG_SVH
+`define MULTI_TOP_PKG_SVH
+
+`define MULTI_TOP_HEADER_VALUE 6
+
+`endif

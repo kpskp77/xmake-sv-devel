@@ -119,6 +119,8 @@ The library rule is installed as a header-only target at this stage, so installi
 
 Only `add_includedirs(..., { public = true })`, `add_defines(..., { public = true })` and their `interface` variants are exported to consumer targets. Public include directories must be inside the IP project directory; the addon resolves them relative to the package installdir and passes them, together with the public defines and installed sources, to the simulator. The generated metadata lives under `share/sv-devel/` inside the package installdir and is an internal artifact of the addon.
 
+IP packages can depend on other IP packages with the standard package `add_deps()`; dependencies declared by a package are installed by xmake and their metadata is collected transitively in dependency order.
+
 ## Local library targets
 
 A library target in the same project can be shared with `add_deps()`:
@@ -227,7 +229,7 @@ just format     # format Lua and xmake files
 just install    # install the addon into the xmake global directory
 ```
 
-The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for local `add_deps()` library targets), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped). Nothing outside the temporary directory is touched.
+The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for multi-level local `add_deps()` library targets; `packages` for multi-level package `add_deps()`; `mixed` for combined `add_deps()` and `add_packages()`), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped). Nothing outside the temporary directory is touched.
 
 Layout:
 
@@ -246,7 +248,6 @@ tests/                               test runner and fixture projects (not insta
 - verilator support uses `--binary`, so a C++ toolchain must be available
 - IP sources are compiled once per target, there is no shared IP object cache yet
 - IP packages are installed from source; prebuilt IP package installation is not supported yet
-- only packages added directly to the target are inspected for installed IP metadata, transitive package dependencies are not yet
 - no Questa / Xcelium backends yet
 
 ## License

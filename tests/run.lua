@@ -95,6 +95,8 @@ function main()
   local cases = {
     { name = "smoke", marker = "counter_tb: done", plusargs = "counter_tb: extra" },
     { name = "deps", marker = "deps_tb: done" },
+    { name = "packages", marker = "packages_tb: done" },
+    { name = "mixed", marker = "mixed_tb: done" },
   }
   local simulators = { "iverilog", "verilator", "vcs" }
   for _, case in ipairs(cases) do

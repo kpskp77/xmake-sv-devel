@@ -1,0 +1,10 @@
+set_project("svip_multi_top")
+set_version("0.1.0")
+
+target("svip_multi_top", function()
+  add_rules("@addon/sv-devel/library")
+  add_files("rtl/top_pkg.sv")
+  add_headerfiles("rtl/include/**.svh")
+  add_includedirs("rtl/include", { public = true })
+  add_defines("MULTI_TOP_DEFINE=7", { public = true })
+end)

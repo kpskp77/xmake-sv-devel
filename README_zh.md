@@ -119,6 +119,8 @@ end
 
 只有 `add_includedirs(..., { public = true })`、`add_defines(..., { public = true })` 以及对应的 `interface` 形式会导出给使用该包的目标。公开 include 目录必须位于 IP 工程目录内；addon 会把它们解析为相对于包安装目录的路径，并与公开宏定义和已安装源码一起传给仿真器。生成的元数据位于包安装目录下的 `share/sv-devel/`，属于 addon 的内部产物。
 
+IP 包可以通过标准包 `add_deps()` 依赖其他 IP 包；xmake 会安装这些依赖，addon 会按依赖顺序递归收集它们的元数据。
+
 ## 同工程的库 target
 
 同一工程中的库 target 可以通过 `add_deps()` 共享：
@@ -227,7 +229,7 @@ just format     # 格式化 Lua 和 xmake 文件
 just install    # 把 addon 安装到 xmake 全局目录
 ```
 
-`justfile` 还提供 `format-check`、`list` 和 `clean`。测试会把 addon 安装到临时 xmake 全局目录，并把每个 fixture 工程复制到临时目录中。fixture 用例按照功能分类（`smoke` 覆盖源码包仿真、plusargs 和 filelist；`deps` 覆盖同工程 `add_deps()` 库 target），每个用例都会在所有可用的仿真器（`iverilog`、`verilator`、`vcs`，未安装的会跳过）上运行。临时目录之外不会有任何改动。
+`justfile` 还提供 `format-check`、`list` 和 `clean`。测试会把 addon 安装到临时 xmake 全局目录，并把每个 fixture 工程复制到临时目录中。fixture 用例按照功能分类（`smoke` 覆盖源码包仿真、plusargs 和 filelist；`deps` 覆盖多级同工程 `add_deps()` 库 target；`packages` 覆盖多级包 `add_deps()`；`mixed` 覆盖 `add_deps()` 与 `add_packages()` 混合使用），每个用例都会在所有可用的仿真器（`iverilog`、`verilator`、`vcs`，未安装的会跳过）上运行。临时目录之外不会有任何改动。
 
 目录结构：
 
@@ -246,7 +248,6 @@ tests/                               测试脚本与 fixture 工程（不会被�
 - verilator 后端使用 `--binary`，因此需要可用的 C++ 工具链
 - IP 源码对每个 target 各编译一次，暂无共享的 IP 编译缓存
 - IP 包当前按源码安装，暂不支持预编译 IP 包安装流程
-- 目前只处理直接添加到 target 上的包中的已安装 IP 元数据，暂不支持包的传递依赖
 - 暂不支持 Questa / Xcelium 后端
 
 ## 许可证

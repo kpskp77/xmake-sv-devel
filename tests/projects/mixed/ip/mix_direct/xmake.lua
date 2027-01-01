@@ -1,0 +1,10 @@
+set_project("svip_mix_direct")
+set_version("0.1.0")
+
+target("svip_mix_direct", function()
+  add_rules("@addon/sv-devel/library")
+  add_files("rtl/mix_direct_pkg.sv")
+  add_headerfiles("rtl/include/**.svh")
+  add_includedirs("rtl/include", { public = true })
+  add_defines("MIX_DIRECT_DEFINE=6", { public = true })
+end)
