@@ -8,7 +8,7 @@
 
 - 只需要一条规则：`add_rules("@addon/sv-devel/binary")`
 - IP 包源码自动参与编译，无需手动 `add_files()` 依赖源码
-- 后端支持 [Icarus Verilog](http://iverilog.icarus.com/)、[Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）与 [Synopsys VCS](https://www.synopsys.com/design-verification/simulation/vcs.html)
+- 后端支持 [Icarus Verilog](https://steveicarus.github.io/iverilog/)、[Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）与 [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` 会把 plusargs 和命令行参数传给仿真
 - 生成 filelist（`.f`），方便对接其他仿真器或工具
 - IP 源码清单由简单的 `sv.lua` 描述，或通过扫描包目录自动发现

@@ -8,7 +8,7 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 
 - one rule: `add_rules("@addon/sv-devel/binary")`
 - IP packages are compiled in automatically, no manual `add_files()` of dependency sources
-- backends: [Icarus Verilog](http://iverilog.icarus.com/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/design-verification/simulation/vcs.html)
+- backends: [Icarus Verilog](https://steveicarus.github.io/iverilog/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` passes plusargs and command line arguments to the simulation
 - generates a file list (`.f`) for other simulators and tools
 - IP source lists are declared by a small `sv.lua` manifest, or discovered by scanning the package
