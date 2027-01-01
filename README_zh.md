@@ -194,7 +194,7 @@ addon 会自动发现包安装到 `lib/`、`bin/` 或包安装目录下的动态
 | `sv.timing` | `true` | 给 verilator 传 `--timing`（仿真 `#delay` 必需） |
 | `sv.filelist` | `true` | 在 target autogen 目录生成 `<target>.f` |
 
-同时也接受 `iverilog.flags`、`verilator.flags` 和 `vcs.flags`，这样可以不依赖 `sv.simulator` 单独为某个后端设置参数。
+`sv.flags` 会原样传给所选仿真器；后端专用参数可以在 `xmake.lua` 中按条件设置。
 
 ### 类型化配置接口
 
@@ -233,7 +233,7 @@ target("tb")
     add_values("sv.simulator", "verilator")
     add_values("sv.top", "tb")
     add_values("sv.plusargs", "+VERBOSE")
-    add_values("verilator.flags", "--trace-vcd")
+    add_values("sv.flags", "--trace-vcd")
 ```
 
 语言版本使用 `set_languages("v1800-2012")`；未设置时默认使用 `v1800-2012`。target 上通过 `add_defines()` / `add_includedirs()` 设置的宏和 include 目录同样会传给仿真器，IP 包导出的也会一并传入。

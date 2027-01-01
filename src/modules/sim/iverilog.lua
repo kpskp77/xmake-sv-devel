@@ -57,7 +57,7 @@ function build(target, batchcmds, opt, sources)
   local top = config.value(target, "sv.top")
   if top then table.insert(argv, "-s" .. top) end
 
-  table.join2(argv, config.flags(target, "iverilog"))
+  table.join2(argv, config.flags(target))
   table.join2(argv, sources)
 
   batchcmds:mkdir(path.directory(targetfile))
@@ -98,7 +98,7 @@ function check(target, batchcmds, opt, sources)
     table.insert(argv, "-I" .. dir)
   end
 
-  table.join2(argv, config.flags(target, "iverilog"))
+  table.join2(argv, config.flags(target))
   table.join2(argv, sources)
   table.insert(argv, topfile)
 

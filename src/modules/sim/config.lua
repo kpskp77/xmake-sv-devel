@@ -190,12 +190,9 @@ function select_toolchain(target, simulator)
   end
 end
 
--- get the flags of the given simulator
-function flags(target, simulator)
-  local flags = {}
-  table.join2(flags, _values(target, "sv.flags"))
-  table.join2(flags, _values(target, simulator .. ".flags"))
-  return flags
+-- get the extra flags passed to the simulator
+function flags(target)
+  return _values(target, "sv.flags")
 end
 
 -- get the absolute path from the given project-relative path

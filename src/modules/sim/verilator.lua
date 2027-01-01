@@ -68,7 +68,7 @@ function build(target, batchcmds, opt, sources)
   for _, dir in ipairs(config.includedirs(target)) do
     table.insert(argv, "-I" .. dir)
   end
-  table.join2(argv, config.flags(target, "verilator"))
+  table.join2(argv, config.flags(target))
   table.join2(argv, sources)
 
   batchcmds:mkdir(mdir)
@@ -114,7 +114,7 @@ function check(target, batchcmds, opt, sources)
   for _, dir in ipairs(config.includedirs(target)) do
     table.insert(argv, "-I" .. dir)
   end
-  table.join2(argv, config.flags(target, "verilator"))
+  table.join2(argv, config.flags(target))
   table.join2(argv, sources)
   table.insert(argv, topfile)
 

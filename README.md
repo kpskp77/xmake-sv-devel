@@ -194,7 +194,7 @@ The addon discovers dynamic libraries installed by each package (under `lib/`, `
 | `sv.timing` | `true` | pass `--timing` to verilator (needed for `#delays`) |
 | `sv.filelist` | `true` | generate `<target>.f` in the target autogen directory |
 
-`iverilog.flags`, `verilator.flags` and `vcs.flags` are also accepted, so flags can be set for the backend independently of `sv.simulator`.
+`sv.flags` values are passed through to the selected simulator unchanged; set them conditionally in `xmake.lua` if a flag is specific to one backend.
 
 ### Typed configuration API
 
@@ -233,7 +233,7 @@ target("tb")
     add_values("sv.simulator", "verilator")
     add_values("sv.top", "tb")
     add_values("sv.plusargs", "+VERBOSE")
-    add_values("verilator.flags", "--trace-vcd")
+    add_values("sv.flags", "--trace-vcd")
 ```
 
 Language selection uses `set_languages("v1800-2012")`; when no language is set, `v1800-2012` is used. Defines and include directories set with `add_defines()` / `add_includedirs()` on the target are passed to the simulator as well, and so are the ones exported by the IP packages.
