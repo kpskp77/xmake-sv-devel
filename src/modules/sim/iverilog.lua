@@ -71,39 +71,3 @@ function build(target, batchcmds, opt, sources)
   batchcmds:set_depmtime(os.mtime(targetfile))
   batchcmds:set_depcache(target:dependfile(targetfile))
 end
-
--- check the syntax of the systemverilog sources with iverilog
-function check(target, batchcmds, opt, sources)
-  local iverilog = tools.tool(target, "iverilog", "iverilog")
-  local topfile = config.absolute(path.join(config.check_dir(target), "iverilog_top.sv"))
-  os.mkdir(path.directory(topfile))
-  io.writefile(topfile, "module sv_devel_syntax_check_top; endmodule\n")
-  local argv = { "-tnull", "-s", "sv_devel_syntax_check_top" }
-
-  local language = config.language(target)
-  local flag = _LANGUAGES[language]
-  if not flag then
-    raise(
-      "sv-devel: unknown language '%s' for iverilog, supported: %s",
-      language,
-      table.concat(table.keys(_LANGUAGES), ", ")
-    )
-  end
-  table.insert(argv, flag)
-
-  for _, define in ipairs(config.defines(target)) do
-    table.insert(argv, "-D" .. define)
-  end
-  for _, dir in ipairs(config.includedirs(target)) do
-    table.insert(argv, "-I" .. dir)
-  end
-
-  table.join2(argv, config.flags(target))
-  table.join2(argv, sources)
-  table.insert(argv, topfile)
-
-  batchcmds:show_progress(opt.progress, "${color.build.target}checking.iverilog %s", target:name())
-  batchcmds:vrunv(iverilog, argv)
-  batchcmds:add_depfiles(sources)
-  batchcmds:set_depcache(target:dependfile(config.check_cache(target)))
-end

@@ -59,22 +59,11 @@ end
 function on_library_load(target)
   target:set("kind", "headeronly")
   target:data_set("sv.library", true)
-
-  local simulator = config.simulator(target)
-  target:data_set("sv.simulator", simulator)
-  config.validate_waveform(target)
-  target:data_set("sv.variant", config.variant_key(target))
-  config.select_toolchain(target, simulator)
 end
 
 -- build the simulation executable
 function build(target, batchcmds, opt)
   build_impl.build(target, batchcmds, opt)
-end
-
--- check the syntax of the systemverilog sources
-function check(target, batchcmds, opt)
-  build_impl.check(target, batchcmds, opt)
 end
 
 -- run the simulation executable

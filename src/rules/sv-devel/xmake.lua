@@ -77,12 +77,6 @@ rule("library", function()
     sim.after_load(target)
   end)
 
-  -- check the syntax without linking a simulation executable
-  on_buildcmd(function(target, batchcmds, opt)
-    import("@self.sim")
-    sim.check(target, batchcmds, opt)
-  end)
-
   on_install(function(target)
     import("@self.sim")
 

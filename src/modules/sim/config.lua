@@ -274,16 +274,6 @@ function variant_dir(target)
   return variant.dir(target, simulator(target), waveform(target))
 end
 
--- get the syntax check directory of the target
-function check_dir(target)
-  return path.join(variant_dir(target), "check")
-end
-
--- get the syntax check cache path
-function check_cache(target)
-  return path.join(check_dir(target), "check.stamp")
-end
-
 -- write the file list which can also be consumed by other simulators
 function write_filelist(target, sources)
   if not _value_boolean(target, "filelist", true) then return nil end

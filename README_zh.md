@@ -120,11 +120,11 @@ target("svip_counter")
 end
 ```
 
-当前阶段该库规则按 header-only target 安装，不会产出编译后的库或仿真可执行文件，但在正常的 xmake build（包括安装包时）中会对源码执行纯语法检查：`iverilog -tnull`、`verilator --lint-only` 或 `vcs -parse_only`，并生成一个虚拟顶层模块。源码通过 `add_files()` 显式声明，不会通过扫描源码目录发现文件；IP 工程下未声明的测试平台或其他无关文件不会被处理。该规则会把声明的文件复制到包安装目录，保持相对于 IP 工程的路径不变，同时为 addon 写入内部包元数据。安装包时 xmake 仍会执行标准的 configure、build 和 install 流程。
+当前阶段该库规则按 header-only target 安装，不会产出编译后的库或仿真可执行文件，也不会执行语法检查或要求安装仿真器。源码通过 `add_files()` 显式声明，不会通过扫描源码目录发现文件；IP 工程下未声明的测试平台或其他无关文件不会被处理。该规则会把声明的文件复制到包安装目录，保持相对于 IP 工程的路径不变，同时为 addon 写入内部包元数据。安装包时 xmake 仍会执行标准的 configure、build 和 install 流程。
 
 只有 `add_includedirs(..., { public = true })`、`add_defines(..., { public = true })` 以及对应的 `interface` 形式会导出给使用该包的目标。公开 include 目录必须位于 IP 工程目录内；addon 会把它们解析为相对于包安装目录的路径，并与公开宏定义和已安装源码一起传给仿真器。生成的元数据位于包安装目录下的 `share/sv-devel/`，属于 addon 的内部产物。
 
-IP 包可以通过标准包 `add_deps()` 依赖其他 IP 包；xmake 会安装这些依赖，addon 会按依赖顺序递归收集它们的元数据。IP 工程自身也应使用标准的 `add_requires()` 和 `add_packages()` 声明它使用的包，这样语法检查才能看到这些包的源码、公开 include 目录和宏定义。与其他 xmake 源码包一样，依赖包的 recipe 必须能从某个仓库获取（本地包可通过 `add_repositories()` 注册）。
+IP 包可以通过标准包 `add_deps()` 依赖其他 IP 包；xmake 会安装这些依赖，addon 会按依赖顺序递归收集它们的元数据并提供给使用方 target。IP 工程自身也应使用标准的 `add_requires()` 和 `add_packages()` 声明它使用的包，让 xmake 能解析这些包并将它们关联到库 target。与其他 xmake 源码包一样，依赖包的 recipe 必须能从某个仓库获取（本地包可通过 `add_repositories()` 注册）。
 
 ## 同工程的库 target
 
@@ -295,7 +295,7 @@ xmake test -v           # 同时显示仿真输出
 | `fsdb` | - | - | 支持 | 需要 Verdi PLI |
 
 - 启用 profile 时会自动定义 `SV_WAVEFORM`，以及对应的 `SV_WAVEFORM_VCD`、`SV_WAVEFORM_FST` 或 `SV_WAVEFORM_FSDB`。这些宏会传给所有源码并写入 filelist，testbench 可以用 `` `ifdef `` 包住 dump 调用。
-- 波形 profile 会参与构建 variant key：`<profile>`。与 C++ 编译器/工具链类似，仿真器后端不是 variant 维度，而是每个 target 单独选择的配置。仿真器工作目录、语法检查缓存和 filelist 放在 `<autogen>/sv/<simulator>/<profile>/` 下，最终仿真可执行文件放在 `<targetdir>/sv/<profile>/`（例如 `build/linux/x86_64/release/sv/vcd/tb_waveform.vvp`），因此切换同一个 target 的波形 profile 会产出不同的构建产物而不会覆盖旧文件，不同波形 profile 的 target 也可以共存。
+- 波形 profile 会参与构建 variant key：`<profile>`。与 C++ 编译器/工具链类似，仿真器后端不是 variant 维度，而是每个 target 单独选择的配置。仿真器工作目录和 filelist 放在 `<autogen>/sv/<simulator>/<profile>/` 下，最终仿真可执行文件放在 `<targetdir>/sv/<profile>/`（例如 `build/linux/x86_64/release/sv/vcd/tb_waveform.vvp`），因此切换同一个 target 的波形 profile 会产出不同的构建产物而不会覆盖旧文件，不同波形 profile 的 target 也可以共存。
 - Verilator 在 `vcd` 下传 `--trace`，在 `fst` 下传 `--trace-fst`；VCS 的 `vcd` 不需要额外参数。
 - VCS 的 `fsdb` 会传 `-debug_access+all` 以及 Verdi PLI（`-P novas.tab pli.a`）。Verdi 根目录按 `$VERDI_HOME`、`$NOVAS_HOME` 的顺序读取，目录下需要存在 `share/PLI/VCS/LINUX64/novas.tab` 和 `pli.a`。testbench 需要用 `$fsdbDumpfile` / `$fsdbDumpvars`（可用 `SV_WAVEFORM_FSDB` 保护）。
 - 所选后端不支持的 profile 会在加载 target 时报错。

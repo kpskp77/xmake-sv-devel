@@ -21,7 +21,7 @@ local iverilog = import("@self.sim.iverilog", { anonymous = true })
 local verilator = import("@self.sim.verilator", { anonymous = true })
 local vcs = import("@self.sim.vcs", { anonymous = true })
 
--- get the sources for building or checking a target
+-- get the sources for building a target
 local function _sources(target)
   local sources = config.sourcefiles(target)
   if #sources == 0 then
@@ -34,14 +34,14 @@ local function _sources(target)
 end
 
 -- dispatch to the selected simulator
-local function _dispatch(target, batchcmds, opt, action, sources)
+local function _dispatch(target, batchcmds, opt, sources)
   local simulator = config.simulator(target)
   if simulator == "iverilog" then
-    iverilog[action](target, batchcmds, opt, sources)
+    iverilog.build(target, batchcmds, opt, sources)
   elseif simulator == "vcs" then
-    vcs[action](target, batchcmds, opt, sources)
+    vcs.build(target, batchcmds, opt, sources)
   else
-    verilator[action](target, batchcmds, opt, sources)
+    verilator.build(target, batchcmds, opt, sources)
   end
 end
 
@@ -49,12 +49,5 @@ end
 function build(target, batchcmds, opt)
   local sources = _sources(target)
   config.write_filelist(target, sources)
-  _dispatch(target, batchcmds, opt, "build", sources)
-end
-
--- check the syntax of the systemverilog sources
-function check(target, batchcmds, opt)
-  local sources = config.sourcefiles(target)
-  if #sources == 0 then return end
-  _dispatch(target, batchcmds, opt, "check", sources)
+  _dispatch(target, batchcmds, opt, sources)
 end
