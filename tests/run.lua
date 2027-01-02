@@ -200,6 +200,13 @@ local function _waveform_check(dir, simulator, label)
   )
 end
 
+local function _test_check(dir, simulator, label)
+  local out = _xmake({ "test", "-y", "-v" }, dir, simulator, true)
+  for _, name in ipairs({ "tb/output", "tb/expected-file", "tb/should-fail" }) do
+    assert(out:find(name, 1, true), label .. ": missing test result for " .. name .. ":\n" .. out)
+  end
+end
+
 function main(...)
   for _, arg in ipairs({ ... }) do
     if arg == "-v" or arg == "--verbose" then verbose = true end
@@ -217,6 +224,7 @@ function main(...)
     { name = "packages", marker = "packages_tb: done" },
     { name = "mixed", marker = "mixed_tb: done" },
     { name = "dpi", marker = "dpi_tb: done", simulators = { vcs = true } },
+    { name = "test", marker = "tb: 42", check = _test_check },
     {
       name = "waveform",
       marker = "waveform_tb: none",

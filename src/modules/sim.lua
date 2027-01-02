@@ -21,6 +21,7 @@ local metadata = import("@self.sim.metadata", { anonymous = true })
 local dependencies = import("@self.sim.dependencies", { anonymous = true })
 local build_impl = import("@self.sim.build", { anonymous = true })
 local run_impl = import("@self.sim.run", { anonymous = true })
+local test_impl = import("@self.sim.test", { anonymous = true })
 
 -- is the given file a systemverilog source?
 function is_source(file)
@@ -79,4 +80,9 @@ end
 -- run the simulation executable
 function run(target)
   run_impl.run(target)
+end
+
+-- run one `xmake test` test of the simulation executable
+function test(target, opt)
+  return test_impl.test(target, opt)
 end

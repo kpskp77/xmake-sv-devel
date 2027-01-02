@@ -21,8 +21,8 @@ import("core.base.option")
 local config = import("@self.sim.config", { anonymous = true })
 local tools = import("@self.sim.tools", { anonymous = true })
 
--- run the simulation executable
-function run(target)
+-- build the program and argv used to run the simulation executable
+function command(target, runargs)
   local targetfile = config.absolute(target:targetfile())
   if not os.isfile(targetfile) then
     raise("sv-devel: %s not found, please run `xmake build %s` first", targetfile, target:name())
@@ -37,12 +37,23 @@ function run(target)
     end
   end
   table.join2(args, config.values(target, "plusargs"))
-  table.join2(args, table.wrap(option.get("arguments") or target:get("runargs")))
+  table.join2(args, table.wrap(runargs))
 
   if config.simulator(target) == "iverilog" then
     local vvp = tools.tool(target, "iverilog", "vvp")
-    os.execv(vvp, table.join2({ "-n", targetfile }, args))
-  else
-    os.execv(targetfile, args)
+    return vvp, table.join2({ "-n", targetfile }, args)
   end
+  return targetfile, args
+end
+
+-- run the simulation executable
+function run(target)
+  local program, argv = command(target, option.get("arguments") or target:get("runargs"))
+  os.execv(program, argv)
+end
+
+-- run the simulation executable with capture options (used by xmake test)
+function exec(target, runargs, opt)
+  local program, argv = command(target, runargs)
+  return os.execv(program, argv, opt)
 end

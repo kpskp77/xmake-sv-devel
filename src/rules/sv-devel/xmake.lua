@@ -57,6 +57,11 @@ rule("binary", function()
     import("@self.sim")
     sim.run(target)
   end)
+
+  on_test(function(target, opt)
+    import("@self.sim")
+    return sim.test(target, opt)
+  end)
 end)
 
 rule("library", function()

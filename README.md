@@ -11,6 +11,7 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 - native C/C++ shared library targets, and packages that install dynamic libraries, can be loaded by VCS as DPI libraries
 - backends: [Icarus Verilog](https://steveicarus.github.io/iverilog/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` passes plusargs and command line arguments to the simulation
+- `xmake test` runs simulation test cases through the same run command, with output, log-file and stderr assertions
 - waveform profiles via `set_waveform()`: `vcd` (all backends), `fst` (Verilator) and `fsdb` (VCS with Verdi PLI)
 - generates a file list (`.f`) for other simulators and tools
 - IP packages are ordinary xmake library projects installed from source; sources are declared explicitly in the IP project, include dirs and defines use standard target APIs
@@ -238,6 +239,50 @@ The precedence is `set_waveform()` > `--waveform` > `none`.
 
 Language selection uses `set_languages("v1800-2012")`; when no language is set, `v1800-2012` is used. Defines and include directories set with `add_defines()` / `add_includedirs()` on the target are passed to the simulator as well, and so are the ones exported by the IP packages.
 
+## Simulation tests
+
+A target using `@addon/sv-devel/binary` supports xmake's native `add_tests()`. Each test runs the simulation executable the same way `xmake run` does, so `runargs`, `runenvs`, plusargs and DPI library arguments are applied consistently; standard xmake test options such as `should_fail`, `pass_outputs`, `fail_outputs`, `pass_output_files`, `fail_output_files`, `plain`, `trim_output`, `run_timeout` and `realtime_output` work as documented by xmake.
+
+The addon adds three options for simulator output:
+
+| option | description |
+| --- | --- |
+| `filter` | keep only stdout lines matching this Lua pattern before matching outputs |
+| `output_file` | compare against a log file (relative to the target run directory) instead of stdout |
+| `stderr_filter` | keep only stderr lines matching this Lua pattern before matching stderr outputs |
+
+The capture variants `pass_stderr_outputs`, `fail_stderr_outputs`, `pass_stderr_files` and `fail_stderr_files` are supported alongside the standard stdout variants. Tests belonging to one target share its run directory, so when several tests ask the simulator to write a log file (`-l` for VCS), give each test its own `runargs = { "-l", "sim-<name>.log", ... }` and `output_file`.
+
+```lua
+target("tb")
+    add_rules("@addon/sv-devel/binary")
+    add_files("src/*.sv")
+    set_top("tb")
+    add_tests("smoke", {
+        runargs = { "+scenario=smoke" },
+        filter = "^tb:",
+        plain = true,
+        trim_output = true,
+        pass_outputs = [[
+tb: 42
+tb: done]],
+    })
+    add_tests("log-file", {
+        runargs = { "-l", "sim-log.log", "+scenario=log" },
+        output_file = "sim-log.log",
+        filter = "^\[",
+        plain = true,
+        trim_output = true,
+        pass_outputs = "[           0 ps][tb][info] hello",
+    })
+end
+```
+
+```console
+xmake test
+xmake test -v           # also show the simulation output
+```
+
 ## Waveform profiles
 
 Call `set_waveform()` to select a waveform profile:
@@ -300,7 +345,7 @@ just format     # format Lua and xmake files
 just install    # install the addon into the xmake global directory
 ```
 
-The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for multi-level local `add_deps()` library targets; `packages` for multi-level package `add_deps()`; `mixed` for combined `add_deps()` and `add_packages()`; `dpi` for local and packaged C/C++ DPI shared libraries; `waveform` for waveform profiles, waveform defines and variant coexistence), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped; the `dpi` case only runs with `vcs`). Nothing outside the temporary directory is touched.
+The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for multi-level local `add_deps()` library targets; `packages` for multi-level package `add_deps()`; `mixed` for combined `add_deps()` and `add_packages()`; `dpi` for local and packaged C/C++ DPI shared libraries; `test` for `xmake test` output assertions; `waveform` for waveform profiles, waveform defines and variant coexistence), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped; the `dpi` case only runs with `vcs`). Nothing outside the temporary directory is touched.
 
 Layout:
 
@@ -308,6 +353,8 @@ Layout:
 addon.lua                            the addon manifest (set_sourcedir("src"))
 src/rules/sv-devel/xmake.lua         rule("@addon/sv-devel/binary") and rule("@addon/sv-devel/library")
 src/modules/sim.lua                  IP package metadata, dependency collection, build and run
+src/modules/sim/run.lua              simulation command construction and `xmake run` execution
+src/modules/sim/test.lua             `xmake test` runner for simulation targets
 src/modules/sim/variant.lua          simulator/waveform build variant key and directory helpers
 src/toolchains/vcs/xmake.lua         the Synopsys VCS toolchain
 src/includes/config/xmake.lua            typed target configuration APIs

@@ -11,6 +11,7 @@
 - 原生 C/C++ 动态库 target 以及安装了动态库的包可以由 VCS 作为 DPI 动态库加载
 - 后端支持 [Icarus Verilog](https://steveicarus.github.io/iverilog/)、[Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）与 [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` 会把 plusargs 和命令行参数传给仿真
+- `xmake test` 复用同一条运行命令执行仿真测试，并支持输出、日志文件与 stderr 断言
 - 通过 `set_waveform()` 支持波形 profile：`vcd`（全部后端）、`fst`（Verilator）与 `fsdb`（VCS + Verdi PLI）
 - 生成 filelist（`.f`），方便对接其他仿真器或工具
 - IP 包是普通的 xmake 库工程，按源码安装；源码在 IP 工程中显式声明，include 目录和宏定义使用标准 target 接口
@@ -238,6 +239,50 @@ xmake f --waveform=vcd
 
 语言版本使用 `set_languages("v1800-2012")`；未设置时默认使用 `v1800-2012`。target 上通过 `add_defines()` / `add_includedirs()` 设置的宏和 include 目录同样会传给仿真器，IP 包导出的也会一并传入。
 
+## 仿真测试
+
+使用 `@addon/sv-devel/binary` 规则的 target 支持 xmake 原生的 `add_tests()`。每个测试都通过和 `xmake run` 相同的命令运行仿真可执行文件，因此 `runargs`、`runenvs`、plusargs 和 DPI 动态库参数都保持一致；xmake 原生的 `should_fail`、`pass_outputs`、`fail_outputs`、`pass_output_files`、`fail_output_files`、`plain`、`trim_output`、`run_timeout`、`realtime_output` 等选项按 xmake 文档工作。
+
+addon 额外提供三个针对仿真器输出的选项：
+
+| 选项 | 说明 |
+| --- | --- |
+| `filter` | 匹配输出前只保留匹配该 Lua 模式的标准输出行 |
+| `output_file` | 与日志文件（相对于 target 运行目录）而不是 stdout 比较 |
+| `stderr_filter` | 匹配前只保留匹配该 Lua 模式的标准错误行 |
+
+同时支持 `pass_stderr_outputs`、`fail_stderr_outputs`、`pass_stderr_files`、`fail_stderr_files` 四个标准错误捕获选项。同一 target 的测试共享运行目录，因此多个测试都通过仿真器参数（例如 VCS 的 `-l`）写日志时，请为每个测试指定独立的 `runargs = { "-l", "sim-<name>.log", ... }` 和 `output_file`。
+
+```lua
+target("tb")
+    add_rules("@addon/sv-devel/binary")
+    add_files("src/*.sv")
+    set_top("tb")
+    add_tests("smoke", {
+        runargs = { "+scenario=smoke" },
+        filter = "^tb:",
+        plain = true,
+        trim_output = true,
+        pass_outputs = [[
+tb: 42
+tb: done]],
+    })
+    add_tests("log-file", {
+        runargs = { "-l", "sim-log.log", "+scenario=log" },
+        output_file = "sim-log.log",
+        filter = "^\[",
+        plain = true,
+        trim_output = true,
+        pass_outputs = "[           0 ps][tb][info] hello",
+    })
+end
+```
+
+```console
+xmake test
+xmake test -v           # 同时显示仿真输出
+```
+
 ## 波形 profile
 
 通过 `set_waveform()` 选择波形 profile：
@@ -308,6 +353,8 @@ just install    # 把 addon 安装到 xmake 全局目录
 addon.lua                            addon 清单（set_sourcedir("src")）
 src/rules/sv-devel/xmake.lua         rule("@addon/sv-devel/binary") 与 rule("@addon/sv-devel/library")
 src/modules/sim.lua                  已安装 IP 包元数据、依赖收集、构建与运行
+src/modules/sim/run.lua              仿真命令构造与 `xmake run` 执行
+src/modules/sim/test.lua             target 的 `xmake test` 运行器
 src/modules/sim/variant.lua          仿真器/waveform 构建 variant key 与目录辅助函数
 src/toolchains/vcs/xmake.lua         Synopsys VCS 工具链
 src/includes/config/xmake.lua            类型化 target 配置接口
