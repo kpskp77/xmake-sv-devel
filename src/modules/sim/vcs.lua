@@ -34,12 +34,40 @@ local _LANGUAGES = {
   ["v1800-2023"] = "-sverilog",
 }
 
+-- get the trace flags of vcs
+local function _trace_flags(target)
+  if config.trace(target) ~= "fsdb" then return {} end
+  local home = config.value(target, "sv.verdi_home")
+  if home and home ~= "" then
+    home = config.absolute(home)
+  else
+    home = os.getenv("VERDI_HOME")
+  end
+  if not home or home == "" then home = os.getenv("NOVAS_HOME") end
+  if not home or home == "" then
+    raise("sv-devel: fsdb trace requires Verdi, please set VERDI_HOME or sv.verdi_home")
+  end
+  for _, dir in ipairs({
+    path.join(home, "share", "PLI", "VCS", "LINUX64"),
+    path.join(home, "share", "PLI", "VCS", "linux64"),
+  }) do
+    local tab = path.join(dir, "novas.tab")
+    local lib = path.join(dir, "pli.a")
+    if os.isfile(tab) and os.isfile(lib) then return { "-debug_access+all", "-P", tab, lib } end
+  end
+  raise(
+    "sv-devel: Verdi PLI files (novas.tab and pli.a) were not found under '%s/share/PLI/VCS/LINUX64'",
+    path.translate(home, "/")
+  )
+end
+
 -- build the simulation executable with synopsys vcs
 function build(target, batchcmds, opt, sources)
   local vcs = tools.tool(target, "vcs", "vcs")
   local targetfile = config.absolute(target:targetfile())
-  local mdir = config.absolute(path.join(target:autogendir(), "sv", "vcs"))
+  local mdir = config.absolute(path.join(config.variant_dir(target), "vcs"))
   local argv = { "-full64", "-timescale=1ns/1ps", "-Mdir=" .. mdir, "-o", targetfile }
+  table.join2(argv, _trace_flags(target))
 
   local language = config.language(target)
   local flag = _LANGUAGES[language]
@@ -83,10 +111,10 @@ end
 -- check the syntax of the systemverilog sources with vcs -parse_only
 function check(target, batchcmds, opt, sources)
   local vcs = tools.tool(target, "vcs", "vcs")
-  local mdir = config.absolute(path.join(target:autogendir(), "sv", "check", "vcs"))
-  local output =
-    config.absolute(path.join(target:autogendir(), "sv", "check", target:name() .. ".simv"))
+  local mdir = config.absolute(path.join(config.check_dir(target), "vcs"))
+  local output = config.absolute(path.join(config.check_dir(target), target:name() .. ".simv"))
   local argv = { "-full64", "-parse_only", "-timescale=1ns/1ps", "-Mdir=" .. mdir, "-o", output }
+  table.join2(argv, _trace_flags(target))
 
   local language = config.language(target)
   local flag = _LANGUAGES[language]

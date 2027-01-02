@@ -75,7 +75,7 @@ end
 -- check the syntax of the systemverilog sources with iverilog
 function check(target, batchcmds, opt, sources)
   local iverilog = tools.tool(target, "iverilog", "iverilog")
-  local topfile = config.absolute(path.join(target:autogendir(), "sv", "check", "iverilog_top.sv"))
+  local topfile = config.absolute(path.join(config.check_dir(target), "iverilog_top.sv"))
   os.mkdir(path.directory(topfile))
   io.writefile(topfile, "module sv_devel_syntax_check_top; endmodule\n")
   local argv = { "-tnull", "-s", "sv_devel_syntax_check_top" }

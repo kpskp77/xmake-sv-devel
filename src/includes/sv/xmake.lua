@@ -67,6 +67,12 @@ local apis = {
         interp:api_call("set_values", "sv.filelist", enabled)
       end,
     },
+    {
+      "target.set_trace",
+      function(interp, profile)
+        interp:api_call("set_values", "sv.trace", profile)
+      end,
+    },
   },
 }
 

@@ -11,6 +11,7 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 - native C/C++ shared library targets, and packages that install dynamic libraries, can be loaded by VCS as DPI libraries
 - backends: [Icarus Verilog](https://steveicarus.github.io/iverilog/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` passes plusargs and command line arguments to the simulation
+- waveform tracing profiles via `sv.trace`: `vcd` (all backends), `fst` (Verilator) and `fsdb` (VCS with Verdi PLI)
 - generates a file list (`.f`) for other simulators and tools
 - IP packages are ordinary xmake library projects installed from source; sources are declared explicitly in the IP project, include dirs and defines use standard target APIs
 
@@ -192,7 +193,9 @@ The addon discovers dynamic libraries installed by each package (under `lib/`, `
 | `sv.flags` | - | extra flags for the simulator, values can be added multiple times |
 | `sv.plusargs` | - | plusargs passed to `xmake run` before the CLI arguments |
 | `sv.timing` | `true` | pass `--timing` to verilator (needed for `#delays`) |
-| `sv.filelist` | `true` | generate `<target>.f` in the target autogen directory |
+| `sv.filelist` | `true` | generate `<target>.f` in the target variant directory |
+| `sv.trace` | `none` | waveform trace profile: `none`, `vcd`, `fst` or `fsdb` |
+| `sv.verdi_home` | - | Verdi installation root for VCS `fsdb` tracing; falls back to `$VERDI_HOME` / `$NOVAS_HOME` |
 
 `sv.flags` values are passed through to the selected simulator unchanged; set them conditionally in `xmake.lua` if a flag is specific to one backend.
 
@@ -211,6 +214,7 @@ target("tb")
     set_top("tb")
     add_plusargs("+VERBOSE")
     add_svflags("-debug_access+all")
+    set_trace("vcd")
 end
 ```
 
@@ -222,6 +226,7 @@ end
 | `add_svflags(...)` | `add_values("sv.flags", ...)` |
 | `set_timing(enabled)` | `set_values("sv.timing", enabled)` |
 | `set_filelist(enabled)` | `set_values("sv.filelist", enabled)` |
+| `set_trace(profile)` | `set_values("sv.trace", profile)` |
 
 These are target-scoped APIs, but xmake also allows them in the global scope to set project-wide defaults for all targets; a target-level call overrides the corresponding global value. The generic `add_values()` form still works and is useful when the addon API file has not been included.
 
@@ -233,10 +238,37 @@ target("tb")
     add_values("sv.simulator", "verilator")
     add_values("sv.top", "tb")
     add_values("sv.plusargs", "+VERBOSE")
-    add_values("sv.flags", "--trace-vcd")
+    add_values("sv.trace", "vcd")
 ```
 
 Language selection uses `set_languages("v1800-2012")`; when no language is set, `v1800-2012` is used. Defines and include directories set with `add_defines()` / `add_includedirs()` on the target are passed to the simulator as well, and so are the ones exported by the IP packages.
+
+## Waveform tracing
+
+Set `sv.trace` (or call `set_trace`) to select a waveform trace profile:
+
+| profile | iverilog | verilator | vcs | notes |
+| --- | --- | --- | --- | --- |
+| `none` (default) | yes | yes | yes | tracing disabled |
+| `vcd` | yes | yes | yes | standard value change dump |
+| `fst` | - | yes | - | verilator `--trace-fst` |
+| `fsdb` | - | - | yes | requires Verdi PLI |
+
+- Enabled profiles define `SV_TRACE`, plus `SV_TRACE_VCD`, `SV_TRACE_FST` or `SV_TRACE_FSDB` for the selected profile. The defines are passed to all sources and included in the file list, so testbenches can guard their dump calls with `` `ifdef ``.
+- Trace is part of the build variant key: `<profile>`. As with a C++ compiler/toolchain, the simulator backend is not a variant dimension; it is selected per target. Simulator work directories, syntax check cache and file lists are placed under `<autogen>/sv/<simulator>/<profile>/`. The final simulation executable is placed in `<targetdir>/sv/<profile>/` (for example `build/linux/x86_64/release/sv/vcd/tb_trace.vvp`), so switching a target's trace profile produces a distinct artifact instead of overwriting the previous one, and targets with different trace profiles coexist.
+- Verilator enables `--trace` for `vcd` and `--trace-fst` for `fst`. VCS `vcd` needs no extra flag.
+- VCS `fsdb` passes `-debug_access+all` and the Verdi PLI (`-P novas.tab pli.a`). The Verdi root is read from `sv.verdi_home`, `$VERDI_HOME` or `$NOVAS_HOME`, and must contain `share/PLI/VCS/LINUX64/novas.tab` and `pli.a`. The testbench must use `$fsdbDumpfile` / `$fsdbDumpvars` (guarded by `SV_TRACE_FSDB`).
+- Unsupported profiles for the selected backend are rejected while loading the target.
+
+```lua
+target("tb_trace")
+    add_rules("@addon/sv-devel/binary")
+    add_files("src/*.sv")
+    add_values("sv.simulator", "vcs")
+    add_values("sv.top", "tb")
+    add_values("sv.trace", "fsdb")
+end
+```
 
 ## Toolchain selection
 
@@ -253,7 +285,7 @@ If a target already declares a toolchain (`set_toolchains(...)`), the addon does
 For every target a file list is generated, which can be consumed by other simulators, linters or synthesis tools:
 
 ```console
-cat build/.gens/tb/linux/x86_64/release/sv/tb.f
+cat build/.gens/tb/linux/x86_64/release/sv/verilator/none/tb.f
 // generated by xmake-sv-devel, do not edit
 +incdir+/path/to/ip/rtl/include
 +define+COUNTER_WIDTH=4
@@ -271,7 +303,7 @@ just format     # format Lua and xmake files
 just install    # install the addon into the xmake global directory
 ```
 
-The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for multi-level local `add_deps()` library targets; `packages` for multi-level package `add_deps()`; `mixed` for combined `add_deps()` and `add_packages()`; `dpi` for local and packaged C/C++ DPI shared libraries), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped; the `dpi` case only runs with `vcs`). Nothing outside the temporary directory is touched.
+The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for multi-level local `add_deps()` library targets; `packages` for multi-level package `add_deps()`; `mixed` for combined `add_deps()` and `add_packages()`; `dpi` for local and packaged C/C++ DPI shared libraries; `trace` for trace profiles, trace defines and variant coexistence), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped; the `dpi` case only runs with `vcs`). Nothing outside the temporary directory is touched.
 
 Layout:
 
@@ -279,6 +311,7 @@ Layout:
 addon.lua                            the addon manifest (set_sourcedir("src"))
 src/rules/sv-devel/xmake.lua         rule("@addon/sv-devel/binary") and rule("@addon/sv-devel/library")
 src/modules/sim.lua                  IP package metadata, dependency collection, build and run
+src/modules/sim/variant.lua          simulator/trace build variant key and directory helpers
 src/toolchains/vcs/xmake.lua         the Synopsys VCS toolchain
 src/includes/sv/xmake.lua            typed target configuration APIs
 tests/                               test runner and fixture projects (not installed)
@@ -288,6 +321,7 @@ tests/                               test runner and fixture projects (not insta
 
 - only simulation is supported; synthesis flows are not
 - DPI shared libraries are only supported by the `vcs` backend
+- trace profile support is backend-dependent: `fst` requires verilator, `fsdb` requires VCS with Verdi PLI
 - verilator support uses `--binary`, so a C++ toolchain must be available
 - IP sources are compiled once per target, there is no shared IP object cache yet
 - IP packages are installed from source; prebuilt IP package installation is not supported yet

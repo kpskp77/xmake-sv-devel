@@ -127,8 +127,21 @@ function _run_case(case, simulator)
     )
   end
 
+  for _, extra in ipairs(case.extra_runs or {}) do
+    if not extra.simulators or extra.simulators[simulator] then
+      _xmake({ "build", "-y", extra.target }, dir, simulator)
+      local extra_out = _xmake({ "run", "-y", extra.target }, dir, simulator, true)
+      assert(
+        extra_out:find(extra.marker, 1, true),
+        label .. ": " .. extra.target .. " did not finish successfully:\n" .. extra_out
+      )
+    end
+  end
+
   local filelists = os.files(path.join(dir, "build", "**", "tb.f"))
   assert(#filelists > 0, label .. ": the file list was not generated")
+
+  if case.check then case.check(dir, simulator, label) end
 
   print("    ok")
 end
@@ -139,6 +152,36 @@ function _available(tool)
   if tool == "vcs" then opt.check = "-ID" end
   local info = find_tool(tool, opt)
   return info and info.program ~= nil
+end
+
+local function _trace_check(dir, simulator, label)
+  local variants = { "none", "vcd" }
+  if simulator == "verilator" then table.insert(variants, "fst") end
+  for _, variant in ipairs(variants) do
+    local files = os.files(path.join(dir, "build", "**", "sv", simulator, variant, "*.f"))
+    assert(#files > 0, label .. ": the " .. variant .. " file list was not generated")
+    local filename = "tb"
+    if variant == "vcd" then
+      filename = "tb_trace"
+    elseif variant == "fst" then
+      filename = "tb_fst"
+    end
+    if simulator == "iverilog" then filename = filename .. ".vvp" end
+    local artifacts = os.files(path.join(dir, "build", "**", "sv", variant, filename))
+    assert(
+      #artifacts > 0,
+      label .. ": the " .. variant .. " simulation executable was not generated"
+    )
+  end
+  for _, wave in ipairs({ "trace_tb.vcd", "trace_tb.fst" }) do
+    if wave == "trace_tb.fst" and simulator ~= "verilator" then
+      -- fst is only enabled for verilator
+    else
+      local found = os.isfile(path.join(dir, wave))
+        or #os.files(path.join(dir, "build", "**", wave)) > 0
+      assert(found, label .. ": the waveform file " .. wave .. " was not generated")
+    end
+  end
 end
 
 function main(...)
@@ -158,6 +201,15 @@ function main(...)
     { name = "packages", marker = "packages_tb: done" },
     { name = "mixed", marker = "mixed_tb: done" },
     { name = "dpi", marker = "dpi_tb: done", simulators = { vcs = true } },
+    {
+      name = "trace",
+      marker = "trace_tb: none",
+      extra_runs = {
+        { target = "tb_trace", marker = "trace_tb: vcd" },
+        { target = "tb_fst", marker = "trace_tb: fst", simulators = { verilator = true } },
+      },
+      check = _trace_check,
+    },
   }
   local simulators = { "iverilog", "verilator", "vcs" }
   for _, case in ipairs(cases) do

@@ -43,9 +43,13 @@ function on_load(target)
 
   local simulator = config.simulator(target)
   target:data_set("sv.simulator", simulator)
+  config.validate_trace(target)
+  local variant = config.variant_key(target)
+  target:data_set("sv.variant", variant)
   if simulator == "iverilog" and not target:get("extension") then
     target:set("extension", ".vvp")
   end
+  target:set("targetdir", path.join(target:targetdir(), "sv", variant))
 
   config.select_toolchain(target, simulator)
 end
@@ -57,6 +61,8 @@ function on_library_load(target)
 
   local simulator = config.simulator(target)
   target:data_set("sv.simulator", simulator)
+  config.validate_trace(target)
+  target:data_set("sv.variant", config.variant_key(target))
   config.select_toolchain(target, simulator)
 end
 
