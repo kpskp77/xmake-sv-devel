@@ -48,12 +48,43 @@ function command(target, runargs)
   return targetfile, args
 end
 
+-- get the run environments of the simulation executable, including the
+-- directories of the DPI shared libraries
+function envs(target)
+  local addenvs, setenvs = runenvs.make(target)
+  local libdirs = config.libdirs(target)
+  if #libdirs > 0 then
+    local name
+    if target:is_plat("windows") or target:is_plat("mingw") then
+      name = "PATH"
+    elseif target:is_plat("macosx") then
+      name = "DYLD_LIBRARY_PATH"
+    else
+      name = "LD_LIBRARY_PATH"
+    end
+    addenvs = addenvs or {}
+    local dirs = table.wrap(addenvs[name])
+    local seen = {}
+    for _, dir in ipairs(dirs) do
+      seen[dir] = true
+    end
+    for _, dir in ipairs(libdirs) do
+      if not seen[dir] then
+        seen[dir] = true
+        table.insert(dirs, dir)
+      end
+    end
+    addenvs[name] = dirs
+  end
+  return addenvs, setenvs
+end
+
 -- run the simulation executable, matching xmake's native binary run behavior:
 -- workdir (-w/set_rundir), runenvs, --detach and --debug are all honored
 function run(target)
   local program, argv = command(target, option.get("arguments") or target:get("runargs"))
   local rundir = target:rundir()
-  local addenvs, setenvs = runenvs.make(target)
+  local addenvs, setenvs = envs(target)
   if option.get("debug") then
     debugger.run(program, argv, { curdir = rundir, addenvs = addenvs, setenvs = setenvs })
   else

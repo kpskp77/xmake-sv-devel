@@ -8,7 +8,8 @@
 
 - 两条规则：`add_rules("@addon/sv-devel/binary")` 构建仿真，`add_rules("@addon/sv-devel/library")` 描述 IP 库工程
 - IP 包和同工程的 `add_deps()` 库 target 源码会自动参与编译，无需手动 `add_files()` 依赖源码
-- 原生 C/C++ 动态库 target 以及安装了动态库的包可以由 VCS 作为 DPI 动态库加载
+- 原生 C/C++ 动态库 target 以及提供动态库的包可以由 VCS 作为 DPI 动态库加载；C/C++ 依赖复用 xmake 原生的依赖解析
+- 同一个包可以同时包含 SystemVerilog 库 target 和普通 C/C++ target：addon 收集 SystemVerilog 元数据，C/C++ 部分交给 xmake 原生解析
 - 后端支持 [Icarus Verilog](https://steveicarus.github.io/iverilog/)、[Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）与 [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` 会把 plusargs 和命令行参数传给仿真，其余行为与原生 binary target 一致：`-w/--workdir`、`set_rundir()`、`add_runenvs()`/`set_runenvs()`、`--detach` 与 `--debug` 均照常工作
 - `xmake test` 复用同一条运行命令执行仿真测试，并支持输出、日志文件与 stderr 断言
@@ -195,7 +196,9 @@ target("tb")
     set_simulator("vcs")
 ```
 
-addon 会自动发现包安装到 `lib/`、`bin/` 或包安装目录下的动态库，因此包的 `on_install` 中直接调用外部 `gcc` 编译并安装动态库的方式同样支持。
+仿真 target 的 C/C++ 依赖复用 xmake 原生依赖解析，不再扫描包安装目录。addon 通过 `target:get_from()` 读取已解析的 C/C++ 包和 target 配置（`links`、`linkdirs`、`libfiles`、`includedirs`、`defines` 等），并用与 xmake 一致的 shared 优先规则把 link name 解析为库文件；不属于已解析依赖的无关 `.so` 不会被加载。同一个包可以同时包含 `@addon/sv-devel/library` target 和普通 C/C++ target：SystemVerilog 元数据提供源码、include 目录和宏定义，C/C++ target 则按普通 xmake 依赖解析。包的 `on_install` 中直接调用外部 `gcc` 编译并安装动态库的方式仍然支持，因为该库会由 xmake 的包解析发现。
+
+DPI 动态库必须是动态库：VCS 在运行时通过 `-sv_lib` 加载，无法加载静态库。如果使用 VCS 的仿真 target 解析到静态 C/C++ 库依赖，会在配置阶段报错并提示改用动态库。`xmake run` 和 `xmake test` 除了继承 xmake 包的 runenv 外，还会把已解析动态库所在目录加入 `LD_LIBRARY_PATH` / `DYLD_LIBRARY_PATH`（Windows 上为 `PATH`），以便运行时找到传递依赖的动态库。
 
 ## 配置 API
 
@@ -348,7 +351,7 @@ just format     # 格式化 Lua 和 xmake 文件
 just install    # 把 addon 安装到 xmake 全局目录
 ```
 
-`justfile` 还提供 `format-check`、`list` 和 `clean`。测试会把 addon 安装到临时 xmake 全局目录，并把每个 fixture 工程复制到临时目录中。fixture 用例按照功能分类（`smoke` 覆盖源码包仿真、plusargs 和 filelist；`deps` 覆盖多级同工程 `add_deps()` 库 target；`packages` 覆盖多级包 `add_deps()`；`mixed` 覆盖 `add_deps()` 与 `add_packages()` 混合使用；`dpi` 覆盖本地与包形式的 C/C++ DPI 动态库；`waveform` 覆盖波形 profile、波形宏与 variant 共存），每个用例都会在所有可用的仿真器（`iverilog`、`verilator`、`vcs`，未安装的会跳过；`dpi` 用例只在 `vcs` 上运行）上运行。临时目录之外不会有任何改动。
+`justfile` 还提供 `format-check`、`list` 和 `clean`。测试会把 addon 安装到临时 xmake 全局目录，并把每个 fixture 工程复制到临时目录中。fixture 用例按照功能分类（`smoke` 覆盖源码包仿真、plusargs 和 filelist；`deps` 覆盖多级同工程 `add_deps()` 库 target；`packages` 覆盖多级包 `add_deps()`；`mixed` 覆盖 `add_deps()` 与 `add_packages()` 混合使用；`mixed_native` 覆盖同时包含 SystemVerilog 与 C/C++ target 的包；`dpi` 覆盖本地与包形式的 C/C++ DPI 动态库；`waveform` 覆盖波形 profile、波形宏与 variant 共存），每个用例都会在所有可用的仿真器（`iverilog`、`verilator`、`vcs`，未安装的会跳过；`dpi` 用例只在 `vcs` 上运行）上运行。临时目录之外不会有任何改动。
 
 目录结构：
 
@@ -368,6 +371,7 @@ tests/                               测试脚本与 fixture 工程（不会被�
 
 - 只支持仿真，暂不支持综合流程
 - DPI 动态库目前仅支持 `vcs` 后端
+- VCS 的 DPI 依赖必须是动态库，静态 C/C++ 库依赖会报错
 - 波形 profile 支持取决于后端：`fst` 需要 verilator，`fsdb` 需要带 Verdi PLI 的 VCS
 - verilator 后端使用 `--binary`，因此需要可用的 C++ 工具链
 - IP 源码对每个 target 各编译一次，暂无共享的 IP 编译缓存

@@ -23,38 +23,6 @@ local metadata = import("@self.sim.metadata", { anonymous = true })
 -- the packages which provide the simulators themselves
 local _TOOL_PACKAGES = hashset.of("iverilog", "verilator", "vcs")
 
-local _SHARED_EXTS = hashset.of(".so", ".dll", ".dylib")
-
--- is the given file a dynamic library?
-local function _is_shared_library(file)
-  return _SHARED_EXTS:has(path.extension(file):lower())
-end
-
--- find the dynamic libraries installed by a package
-local function _package_shared_libraries(installdir)
-  local libs = {}
-  local seen = hashset.new()
-  local function scan(dir, recursive)
-    if not os.isdir(dir) then return end
-    local pattern = recursive and path.join(dir, "**") or path.join(dir, "*")
-    for _, file in ipairs(os.files(pattern)) do
-      if os.isfile(file) and _is_shared_library(file) then
-        local absolute = path.absolute(file)
-        local key = absolute:lower()
-        if not seen:has(key) then
-          seen:insert(key)
-          table.insert(libs, absolute)
-        end
-      end
-    end
-  end
-  scan(installdir, false)
-  scan(path.join(installdir, "lib"), true)
-  scan(path.join(installdir, "bin"), true)
-  table.sort(libs)
-  return libs
-end
-
 -- resolve a package-exported path against the package installdir
 local function _package_path(installdir, p)
   if path.is_absolute(p) then return path.normalize(p) end
@@ -126,8 +94,11 @@ end
 
 -- collect the systemverilog sources and values of the ip packages the target
 -- depends on from their installed metadata
+--
+-- standard C/C++ values and libraries are resolved by xmake itself instead of
+-- being scanned from the package install directory
 function add_ip_packages(target)
-  local files, incdirs, defines, dpilibs = {}, {}, {}, {}
+  local files, incdirs, defines = {}, {}, {}
   for _, package in ipairs(_target_packages(target)) do
     if not _TOOL_PACKAGES:has(package.name) then
       local metadata_info = metadata.load_metadata(package.installdir)
@@ -148,14 +119,9 @@ function add_ip_packages(target)
           table.insert(defines, tostring(define))
         end
       end
-      -- native C/C++ shared targets are installed as dynamic libraries
-      for _, file in ipairs(_package_shared_libraries(package.installdir)) do
-        table.insert(dpilibs, file)
-      end
     end
   end
   target:data_set("sv.ipfiles", files)
   target:data_set("sv.ipincdirs", table.unique(incdirs))
   target:data_set("sv.ipdefines", table.unique(defines))
-  target:data_set("sv.ipdpilibs", table.unique(dpilibs))
 end

@@ -264,6 +264,11 @@ function main(...)
     { name = "deps", marker = "deps_tb: done" },
     { name = "packages", marker = "packages_tb: done" },
     { name = "mixed", marker = "mixed_tb: done" },
+    {
+      name = "mixed_native",
+      marker = "mixed_native_tb: value=12 done",
+      simulators = { vcs = true },
+    },
     { name = "dpi", marker = "dpi_tb: done", simulators = { vcs = true } },
     { name = "test", marker = "tb: 42", check = _test_check },
     {

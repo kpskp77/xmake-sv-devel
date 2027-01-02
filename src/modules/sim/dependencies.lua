@@ -17,27 +17,52 @@
 -- @file        modules/sim/dependencies.lua
 
 import("core.base.hashset")
+import("lib.detect.find_library")
 
 local config = import("@self.sim.config", { anonymous = true })
 local metadata = import("@self.sim.metadata", { anonymous = true })
 local packages = import("@self.sim.packages", { anonymous = true })
 
--- collect the public values of the given name from all dependency targets
-local function _dependency_values(target, name)
-  local values = {}
-  local seen = hashset.new()
-  for _, dep in ipairs(target:orderdeps()) do
-    for _, value in ipairs(table.wrap(dep:get(name, { interface = true }))) do
-      if value ~= nil then
-        local key = tostring(value)
-        if not seen:has(key) then
-          seen:insert(key)
-          table.insert(values, value)
-        end
-      end
-    end
+-- is the given file a dynamic library?
+local function _is_shared_library(file)
+  local filename = path.filename(file):lower()
+  return filename:endswith(".so")
+    or filename:match("%.so%.") ~= nil
+    or filename:endswith(".dylib")
+    or filename:endswith(".dll")
+end
+
+-- is the given file a static library?
+local function _is_static_library(file)
+  local filename = path.filename(file):lower()
+  return filename:endswith(".a") or filename:endswith(".lib")
+end
+
+-- is the library located in one of the resolved link directories?
+-- (system libraries must not be loaded as DPI libraries)
+local function _in_linkdirs(file, linkdirs)
+  local dir = path.directory(path.absolute(file)):lower()
+  for _, linkdir in ipairs(linkdirs) do
+    if dir == linkdir:lower() then return true end
   end
-  return values
+  return false
+end
+
+-- resolve a link name to a library file with the same rules xmake uses
+local function _resolve_link(link, linkdirs)
+  if type(link) ~= "string" then return nil end
+  if path.is_absolute(link) then
+    local file = path.normalize(link)
+    if os.isfile(file) then
+      return { filename = path.filename(file), linkdir = path.directory(file) }
+    end
+    return nil
+  end
+  for _, kind in ipairs({ "shared", "static" }) do
+    local info = find_library(link, linkdirs, { kind = kind })
+    if info and _in_linkdirs(path.join(info.linkdir, info.filename), linkdirs) then return info end
+  end
+  return nil
 end
 
 -- collect the sources and public values of local library dependencies
@@ -69,47 +94,90 @@ function after_load(target)
   end
   target:data_set("sv.depfiles", files)
 
-  local incdirs = {}
-  local dirseen = hashset.new()
-  for _, name in ipairs({ "includedirs", "sysincludedirs" }) do
-    for _, dir in ipairs(_dependency_values(target, name)) do
-      if not dirseen:has(dir) then
-        dirseen:insert(dir)
-        table.insert(incdirs, dir)
-      end
-    end
-  end
-  target:data_set("sv.depincdirs", incdirs)
-  target:data_set("sv.depdefines", _dependency_values(target, "defines"))
-
-  -- collect the C/C++ shared libraries to load as DPI libraries: the ones
-  -- installed by packages and the local shared dependency targets
-  local dpilibs = {}
-  local libseen = hashset.new()
+  -- collect the C/C++ shared libraries to load as DPI libraries and the
+  -- static libraries linked by native targets: package values are resolved by
+  -- xmake, local dependencies are taken from their target outputs
+  local dpilibs, staticlibs, libdirs = {}, {}, {}
+  local sharedseen, staticseen, dirseen = hashset.new(), hashset.new(), hashset.new()
   local function add_dpilib(file)
     if not file then return end
     local absolute = config.absolute(file)
     local key = absolute:lower()
-    if not libseen:has(key) then
-      libseen:insert(key)
+    if not sharedseen:has(key) then
+      sharedseen:insert(key)
       table.insert(dpilibs, absolute)
+      local dir = path.directory(absolute)
+      if not dirseen:has(dir) then
+        dirseen:insert(dir)
+        table.insert(libdirs, dir)
+      end
     end
   end
-  for _, file in ipairs(target:data("sv.ipdpilibs") or {}) do
-    add_dpilib(file)
+  local function add_staticlib(file)
+    if not file then return end
+    local absolute = config.absolute(file)
+    local key = absolute:lower()
+    if not staticseen:has(key) then
+      staticseen:insert(key)
+      table.insert(staticlibs, absolute)
+    end
   end
-  for _, dep in ipairs(target:orderdeps()) do
-    if not dep:data("sv.library") and dep:kind() == "shared" then add_dpilib(dep:targetfile()) end
-  end
-  target:data_set("sv.dpilibs", dpilibs)
 
-  -- only vcs supports loading prebuilt DPI shared libraries at simulation time
-  if not target:data("sv.library") and #dpilibs > 0 then
+  local linkdirs = {}
+  for _, dir in ipairs(config.native_values(target, "linkdirs")) do
+    table.insert(linkdirs, config.absolute(dir))
+  end
+  local resolved = false
+  for _, link in ipairs(config.native_values(target, "links")) do
+    local info = _resolve_link(link, linkdirs)
+    if info then
+      local file = path.join(info.linkdir, info.filename)
+      if _is_shared_library(file) then
+        resolved = true
+        add_dpilib(file)
+      elseif _is_static_library(file) then
+        resolved = true
+        add_staticlib(file)
+      end
+    end
+  end
+  if not resolved then
+    -- fallback for custom package fetch results which only provide libfiles
+    for _, file in ipairs(config.native_values(target, "libfiles")) do
+      if _is_shared_library(file) then
+        add_dpilib(file)
+      elseif _is_static_library(file) then
+        add_staticlib(file)
+      end
+    end
+  end
+
+  for _, dep in ipairs(target:orderdeps()) do
+    if not dep:data("sv.library") then
+      if dep:kind() == "shared" then
+        add_dpilib(dep:targetfile())
+      elseif dep:kind() == "static" then
+        add_staticlib(dep:targetfile())
+      end
+    end
+  end
+
+  target:data_set("sv.dpilibs", dpilibs)
+  target:data_set("sv.staticlibs", staticlibs)
+  target:data_set("sv.libdirs", libdirs)
+
+  if not target:data("sv.library") then
     local simulator = config.simulator(target)
-    if simulator ~= "vcs" then
+    if #dpilibs > 0 and simulator ~= "vcs" then
       raise(
         "sv-devel: DPI libraries are only supported by the 'vcs' simulator, '%s' is not supported",
         simulator
+      )
+    end
+    if #staticlibs > 0 and simulator == "vcs" then
+      raise(
+        "sv-devel: static C/C++ library '%s' cannot be loaded as a DPI library by vcs, please build it as a shared library",
+        staticlibs[1]
       )
     end
   end

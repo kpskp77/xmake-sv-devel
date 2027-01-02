@@ -138,6 +138,30 @@ function validate_waveform(target)
   return profile
 end
 
+-- get the values xmake resolves for the target, including its options,
+-- packages and dependency targets
+function native_values(target, name)
+  local values = {}
+  local seen = hashset.new()
+  local function add(value)
+    if type(value) == "table" then
+      for _, item in ipairs(value) do
+        add(item)
+      end
+    elseif value ~= nil then
+      local key = tostring(value)
+      if not seen:has(key) then
+        seen:insert(key)
+        table.insert(values, value)
+      end
+    end
+  end
+  for _, value in ipairs(table.wrap(target:get_from(name, "*"))) do
+    add(value)
+  end
+  return values
+end
+
 -- get all defines of the target (including the ones exported by ip packages)
 function defines(target)
   local defines = {}
@@ -148,13 +172,10 @@ function defines(target)
       table.insert(defines, define)
     end
   end
-  for _, define in ipairs(table.wrap(target:get("defines"))) do
+  for _, define in ipairs(native_values(target, "defines")) do
     add(define)
   end
   for _, define in ipairs(target:data("sv.ipdefines") or {}) do
-    add(define)
-  end
-  for _, define in ipairs(target:data("sv.depdefines") or {}) do
     add(define)
   end
   for _, define in ipairs(waveform_defines(target)) do
@@ -173,13 +194,12 @@ function includedirs(target)
       table.insert(incdirs, dir)
     end
   end
-  for _, dir in ipairs(table.wrap(target:get("includedirs"))) do
-    add(dir)
+  for _, name in ipairs({ "includedirs", "sysincludedirs" }) do
+    for _, dir in ipairs(native_values(target, name)) do
+      add(dir)
+    end
   end
   for _, dir in ipairs(target:data("sv.ipincdirs") or {}) do
-    add(dir)
-  end
-  for _, dir in ipairs(target:data("sv.depincdirs") or {}) do
     add(dir)
   end
   return incdirs
@@ -188,6 +208,11 @@ end
 -- get the C/C++ DPI shared libraries required by the target
 function dpilibs(target)
   return table.wrap(target:data("sv.dpilibs"))
+end
+
+-- get the directories containing the required DPI shared libraries
+function libdirs(target)
+  return table.wrap(target:data("sv.libdirs"))
 end
 
 -- get the ordered source files: ip package sources, local dependency sources,

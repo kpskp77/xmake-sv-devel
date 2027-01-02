@@ -1,0 +1,6 @@
+`ifndef NATIVE_MIX_PKG_SVH
+`define NATIVE_MIX_PKG_SVH
+
+`define NATIVE_MIX_HEADER_VALUE 3
+
+`endif

@@ -120,7 +120,7 @@ function test(target, opt)
   -- get run environments
   local envs = opt.runenvs
   if not envs then
-    local addenvs, setenvs = runenvs.make(target)
+    local addenvs, setenvs = run_impl.envs(target)
     envs = runenvs.join(addenvs, setenvs)
   end
 

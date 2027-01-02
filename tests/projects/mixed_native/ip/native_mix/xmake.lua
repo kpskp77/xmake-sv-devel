@@ -1,0 +1,15 @@
+set_project("svip_native_mix")
+set_version("0.1.0")
+
+target("svip_native_sv", function()
+  add_rules("@addon/sv-devel/library")
+  add_files("rtl/mix_pkg.sv")
+  add_headerfiles("rtl/include/**.svh")
+  add_includedirs("rtl/include", { public = true })
+  add_defines("NATIVE_MIX_SV_DEFINE=9", { public = true })
+end)
+
+target("svip_native_dpi", function()
+  set_kind("shared")
+  add_files("dpi/native_dpi.c")
+end)
