@@ -86,8 +86,34 @@ function _xmake(args, dir, simulator, capture)
     end
     return output
   end
-  local outdata = os.iorunv("xmake", argv, { curdir = dir, envs = envs })
-  if capture then return outdata or "" end
+  -- sandbox os.iorunv raises on failure but without naming the failing
+  -- command, so run quietly through execv with try=true and check the exit
+  -- status explicitly to report which command failed
+  local outfile = os.tmpfile()
+  local errfile = os.tmpfile()
+  local ok, errors = os.execv("xmake", argv, {
+    curdir = dir,
+    envs = envs,
+    stdout = outfile,
+    stderr = errfile,
+    try = true,
+  })
+  local outdata = io.readfile(outfile) or ""
+  local errdata = io.readfile(errfile) or ""
+  os.rm(outfile)
+  os.rm(errfile)
+  if ok == nil then error("failed to run xmake: " .. command .. ": " .. tostring(errors)) end
+  if ok ~= 0 then
+    error(
+      "xmake failed with exit code "
+        .. tostring(ok)
+        .. ": "
+        .. command
+        .. "\n"
+        .. (errdata ~= "" and errdata or outdata)
+    )
+  end
+  if capture then return outdata end
   return ""
 end
 
