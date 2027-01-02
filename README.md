@@ -11,7 +11,7 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 - native C/C++ shared library targets, and packages that install dynamic libraries, can be loaded by VCS as DPI libraries
 - backends: [Icarus Verilog](https://steveicarus.github.io/iverilog/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` passes plusargs and command line arguments to the simulation
-- waveform tracing profiles via `sv.trace`: `vcd` (all backends), `fst` (Verilator) and `fsdb` (VCS with Verdi PLI)
+- waveform tracing profiles via `set_trace()`: `vcd` (all backends), `fst` (Verilator) and `fsdb` (VCS with Verdi PLI)
 - generates a file list (`.f`) for other simulators and tools
 - IP packages are ordinary xmake library projects installed from source; sources are declared explicitly in the IP project, include dirs and defines use standard target APIs
 
@@ -52,6 +52,8 @@ add_addons("sv-devel")
 set_project("hello-sv")
 set_version("0.1.0")
 
+includes("@addon/sv-devel/sv")
+
 package("svip_counter")
     set_sourcedir(path.join(os.scriptdir(), "ip"))
     on_install(function (package)
@@ -65,7 +67,7 @@ target("tb")
     add_rules("@addon/sv-devel/binary")
     add_files("src/*.sv")
     add_packages("svip_counter")
-    add_values("sv.top", "tb")
+    set_top("tb")
     set_languages("v1800-2012")
 ```
 
@@ -128,6 +130,8 @@ IP packages can depend on other IP packages with the standard package `add_deps(
 A library target in the same project can be shared with `add_deps()`:
 
 ```lua
+includes("@addon/sv-devel/sv")
+
 target("counter")
     add_rules("@addon/sv-devel/library")
     add_files("rtl/counter.sv")
@@ -138,7 +142,7 @@ target("tb")
     add_rules("@addon/sv-devel/binary")
     add_files("src/tb.sv")
     add_deps("counter")
-    add_values("sv.top", "tb")
+    set_top("tb")
 ```
 
 The binary target recursively collects the `.sv`/`.v` sources of its dependency targets which use the library rule, in dependency order, before its own sources. Public/interface include directories and defines from all dependencies are inherited by the target, matching the usual xmake `add_deps()` behavior. Circular dependencies are reported by xmake. No dependency sources need to be added to the consumer target with `add_files()`.
@@ -150,6 +154,8 @@ A simulation target can load C/C++ shared libraries as DPI libraries at runtime.
 A local shared library target is declared as a normal xmake C/C++ target and added to the simulation target with `add_deps()`:
 
 ```lua
+includes("@addon/sv-devel/sv")
+
 target("dpi_lib")
     set_kind("shared")
     add_files("dpi/*.c", "dpi/*.cpp")
@@ -158,8 +164,8 @@ target("tb")
     add_rules("@addon/sv-devel/binary")
     add_files("src/tb.sv")
     add_deps("dpi_lib")
-    add_values("sv.top", "tb")
-    add_values("sv.simulator", "vcs")
+    set_top("tb")
+    set_simulator("vcs")
 ```
 
 The library is compiled by the normal xmake C/C++ toolchain (for example external `gcc` / `g++`) and passed to `simv` as `-sv_lib <path>`, so the SystemVerilog sources can declare the functions with `import "DPI-C"`. No special DPI rule is needed. If the C/C++ code includes `svdpi.h`, add `$VCS_HOME/include` to its include directories in the usual way.
@@ -175,33 +181,21 @@ target("svip_dpi")
 Consumers use it with the standard package dependency:
 
 ```lua
+includes("@addon/sv-devel/sv")
+
 target("tb")
     add_rules("@addon/sv-devel/binary")
     add_files("src/tb.sv")
     add_packages("svip_dpi")
-    add_values("sv.simulator", "vcs")
+    set_top("tb")
+    set_simulator("vcs")
 ```
 
 The addon discovers dynamic libraries installed by each package (under `lib/`, `bin/` or the package install directory), so a package recipe that compiles and installs a shared library directly with external `gcc` is also supported.
 
-## Values
+## Configuration API
 
-| value | default | description |
-| --- | --- | --- |
-| `sv.simulator` | `iverilog` | simulator backend: `iverilog`, `verilator` or `vcs` |
-| `sv.top` | - | top module; required by verilator, optional `-s` for iverilog / `-top` for vcs |
-| `sv.flags` | - | extra flags for the simulator, values can be added multiple times |
-| `sv.plusargs` | - | plusargs passed to `xmake run` before the CLI arguments |
-| `sv.timing` | `true` | pass `--timing` to verilator (needed for `#delays`) |
-| `sv.filelist` | `true` | generate `<target>.f` in the target variant directory |
-| `sv.trace` | `none` | waveform trace profile: `none`, `vcd`, `fst` or `fsdb` |
-| `sv.verdi_home` | - | Verdi installation root for VCS `fsdb` tracing; falls back to `$VERDI_HOME` / `$NOVAS_HOME` |
-
-`sv.flags` values are passed through to the selected simulator unchanged; set them conditionally in `xmake.lua` if a flag is specific to one backend.
-
-### Typed configuration API
-
-The `sv.*` values can also be set through a clearer target API. Include the addon API file once in `xmake.lua`, then use `set_simulator`, `set_top`, etc. inside the target:
+Include the addon API file once in `xmake.lua`, then configure targets with the typed target APIs:
 
 ```lua
 includes("@addon/sv-devel/sv")
@@ -214,38 +208,33 @@ target("tb")
     set_top("tb")
     add_plusargs("+VERBOSE")
     add_svflags("-debug_access+all")
+    set_timing(true)
+    set_filelist(true)
     set_trace("vcd")
+    set_verdi_home("/opt/synopsys/verdi")
 end
 ```
 
-| API | equivalent value |
-| --- | --- |
-| `set_simulator(name)` | `set_values("sv.simulator", name)` |
-| `set_top(name)` | `set_values("sv.top", name)` |
-| `add_plusargs(...)` | `add_values("sv.plusargs", ...)` |
-| `add_svflags(...)` | `add_values("sv.flags", ...)` |
-| `set_timing(enabled)` | `set_values("sv.timing", enabled)` |
-| `set_filelist(enabled)` | `set_values("sv.filelist", enabled)` |
-| `set_trace(profile)` | `set_values("sv.trace", profile)` |
+| API | default | description |
+| --- | --- | --- |
+| `set_simulator(name)` | `iverilog` | simulator backend: `iverilog`, `verilator` or `vcs` |
+| `set_top(name)` | - | top module; required by verilator, optional `-s` for iverilog / `-top` for vcs |
+| `add_svflags(...)` | - | extra flags for the simulator, can be called multiple times |
+| `add_plusargs(...)` | - | plusargs passed to `xmake run` before the CLI arguments |
+| `set_timing(enabled)` | `true` | pass `--timing` to verilator (needed for `#delays`) |
+| `set_filelist(enabled)` | `true` | generate `<target>.f` in the target variant directory |
+| `set_trace(profile)` | `none` | waveform trace profile: `none`, `vcd`, `fst` or `fsdb` |
+| `set_verdi_home(path)` | - | Verdi installation root for VCS `fsdb` tracing; falls back to `$VERDI_HOME` / `$NOVAS_HOME` |
 
-These are target-scoped APIs, but xmake also allows them in the global scope to set project-wide defaults for all targets; a target-level call overrides the corresponding global value. The generic `add_values()` form still works and is useful when the addon API file has not been included.
+`add_svflags()` values are passed through to the selected simulator unchanged; set them conditionally in `xmake.lua` if a flag is specific to one backend.
 
-```lua
-target("tb")
-    add_rules("@addon/sv-devel/binary")
-    add_files("src/*.sv")
-    add_packages("svip_counter", "uvm")
-    add_values("sv.simulator", "verilator")
-    add_values("sv.top", "tb")
-    add_values("sv.plusargs", "+VERBOSE")
-    add_values("sv.trace", "vcd")
-```
+These are target-scoped APIs, but xmake also allows them in the global scope to set project-wide defaults for all targets; a target-level call overrides the corresponding global value.
 
 Language selection uses `set_languages("v1800-2012")`; when no language is set, `v1800-2012` is used. Defines and include directories set with `add_defines()` / `add_includedirs()` on the target are passed to the simulator as well, and so are the ones exported by the IP packages.
 
 ## Waveform tracing
 
-Set `sv.trace` (or call `set_trace`) to select a waveform trace profile:
+Call `set_trace()` to select a waveform trace profile:
 
 | profile | iverilog | verilator | vcs | notes |
 | --- | --- | --- | --- | --- |
@@ -257,16 +246,18 @@ Set `sv.trace` (or call `set_trace`) to select a waveform trace profile:
 - Enabled profiles define `SV_TRACE`, plus `SV_TRACE_VCD`, `SV_TRACE_FST` or `SV_TRACE_FSDB` for the selected profile. The defines are passed to all sources and included in the file list, so testbenches can guard their dump calls with `` `ifdef ``.
 - Trace is part of the build variant key: `<profile>`. As with a C++ compiler/toolchain, the simulator backend is not a variant dimension; it is selected per target. Simulator work directories, syntax check cache and file lists are placed under `<autogen>/sv/<simulator>/<profile>/`. The final simulation executable is placed in `<targetdir>/sv/<profile>/` (for example `build/linux/x86_64/release/sv/vcd/tb_trace.vvp`), so switching a target's trace profile produces a distinct artifact instead of overwriting the previous one, and targets with different trace profiles coexist.
 - Verilator enables `--trace` for `vcd` and `--trace-fst` for `fst`. VCS `vcd` needs no extra flag.
-- VCS `fsdb` passes `-debug_access+all` and the Verdi PLI (`-P novas.tab pli.a`). The Verdi root is read from `sv.verdi_home`, `$VERDI_HOME` or `$NOVAS_HOME`, and must contain `share/PLI/VCS/LINUX64/novas.tab` and `pli.a`. The testbench must use `$fsdbDumpfile` / `$fsdbDumpvars` (guarded by `SV_TRACE_FSDB`).
+- VCS `fsdb` passes `-debug_access+all` and the Verdi PLI (`-P novas.tab pli.a`). The Verdi root is read from `set_verdi_home()`, `$VERDI_HOME` or `$NOVAS_HOME`, and must contain `share/PLI/VCS/LINUX64/novas.tab` and `pli.a`. The testbench must use `$fsdbDumpfile` / `$fsdbDumpvars` (guarded by `SV_TRACE_FSDB`).
 - Unsupported profiles for the selected backend are rejected while loading the target.
 
 ```lua
+includes("@addon/sv-devel/sv")
+
 target("tb_trace")
     add_rules("@addon/sv-devel/binary")
     add_files("src/*.sv")
-    add_values("sv.simulator", "vcs")
-    add_values("sv.top", "tb")
-    add_values("sv.trace", "fsdb")
+    set_simulator("vcs")
+    set_top("tb")
+    set_trace("fsdb")
 end
 ```
 
@@ -293,7 +284,7 @@ cat build/.gens/tb/linux/x86_64/release/sv/verilator/none/tb.f
 /path/to/project/src/tb.sv
 ```
 
-Disable it with `add_values("sv.filelist", false)`.
+Disable it with `set_filelist(false)`.
 
 ## Development
 

@@ -36,7 +36,7 @@ function run(target)
       table.insert(args, path.join(path.directory(lib), path.basename(lib)))
     end
   end
-  table.join2(args, config.values(target, "sv.plusargs"))
+  table.join2(args, config.values(target, "plusargs"))
   table.join2(args, table.wrap(option.get("arguments") or target:get("runargs")))
 
   if config.simulator(target) == "iverilog" then

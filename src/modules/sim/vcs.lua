@@ -37,7 +37,7 @@ local _LANGUAGES = {
 -- get the trace flags of vcs
 local function _trace_flags(target)
   if config.trace(target) ~= "fsdb" then return {} end
-  local home = config.value(target, "sv.verdi_home")
+  local home = config.value(target, "verdi_home")
   if home and home ~= "" then
     home = config.absolute(home)
   else
@@ -45,7 +45,7 @@ local function _trace_flags(target)
   end
   if not home or home == "" then home = os.getenv("NOVAS_HOME") end
   if not home or home == "" then
-    raise("sv-devel: fsdb trace requires Verdi, please set VERDI_HOME or sv.verdi_home")
+    raise("sv-devel: fsdb trace requires Verdi, please set VERDI_HOME or call set_verdi_home()")
   end
   for _, dir in ipairs({
     path.join(home, "share", "PLI", "VCS", "LINUX64"),
@@ -80,7 +80,7 @@ function build(target, batchcmds, opt, sources)
   end
   if flag ~= "" then table.insert(argv, flag) end
 
-  local top = config.value(target, "sv.top")
+  local top = config.value(target, "top")
   if top then
     table.insert(argv, "-top")
     table.insert(argv, top)

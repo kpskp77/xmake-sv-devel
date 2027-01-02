@@ -49,16 +49,14 @@ function build(target, batchcmds, opt, sources)
     )
   end
 
-  local top = config.value(target, "sv.top")
-  if not top then
-    raise('sv-devel: please set the top module for verilator, e.g. add_values("sv.top", "tb")')
-  end
+  local top = config.value(target, "top")
+  if not top then raise('sv-devel: please set the top module for verilator, e.g. set_top("tb")') end
 
   local targetfile = config.absolute(target:targetfile())
   local mdir = config.absolute(path.join(config.variant_dir(target), "verilator"))
   local argv = { "--binary", "--top-module", top, "--Mdir", mdir, "-o", targetfile, "-Wno-fatal" }
   table.join2(argv, _trace_flags(target))
-  if config.value_boolean(target, "sv.timing", true) then table.insert(argv, "--timing") end
+  if config.value_boolean(target, "timing", true) then table.insert(argv, "--timing") end
 
   local language = config.language(target)
   local flag = _LANGUAGES[language]

@@ -17,6 +17,9 @@ target("tb_trace", function()
   add_files("src/tb.sv")
   set_top("tb")
   set_trace("vcd")
+  -- untyped sv.* values are no longer supported and must be ignored
+  add_values("sv.top", "ignored")
+  add_values("sv.trace", "fst")
 end)
 
 if simulator == "verilator" then

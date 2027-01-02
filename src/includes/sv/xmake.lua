@@ -29,48 +29,56 @@
 --
 -- @file        includes/sv/xmake.lua
 
+local prefix = "svdevel."
+
 local apis = {
   values = {
     {
       "target.set_simulator",
       function(interp, simulator)
-        interp:api_call("set_values", "sv.simulator", simulator)
+        interp:api_call("set_values", prefix .. "simulator", simulator)
       end,
     },
     {
       "target.set_top",
       function(interp, top)
-        interp:api_call("set_values", "sv.top", top)
+        interp:api_call("set_values", prefix .. "top", top)
       end,
     },
     {
       "target.add_plusargs",
       function(interp, ...)
-        interp:api_call("add_values", "sv.plusargs", ...)
+        interp:api_call("add_values", prefix .. "plusargs", ...)
       end,
     },
     {
       "target.add_svflags",
       function(interp, ...)
-        interp:api_call("add_values", "sv.flags", ...)
+        interp:api_call("add_values", prefix .. "flags", ...)
       end,
     },
     {
       "target.set_timing",
       function(interp, enabled)
-        interp:api_call("set_values", "sv.timing", enabled)
+        interp:api_call("set_values", prefix .. "timing", enabled)
       end,
     },
     {
       "target.set_filelist",
       function(interp, enabled)
-        interp:api_call("set_values", "sv.filelist", enabled)
+        interp:api_call("set_values", prefix .. "filelist", enabled)
       end,
     },
     {
       "target.set_trace",
       function(interp, profile)
-        interp:api_call("set_values", "sv.trace", profile)
+        interp:api_call("set_values", prefix .. "trace", profile)
+      end,
+    },
+    {
+      "target.set_verdi_home",
+      function(interp, home)
+        interp:api_call("set_values", prefix .. "verdi_home", home)
       end,
     },
   },

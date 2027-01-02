@@ -11,7 +11,7 @@
 - 原生 C/C++ 动态库 target 以及安装了动态库的包可以由 VCS 作为 DPI 动态库加载
 - 后端支持 [Icarus Verilog](https://steveicarus.github.io/iverilog/)、[Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）与 [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` 会把 plusargs 和命令行参数传给仿真
-- 通过 `sv.trace` 支持波形追踪 profile：`vcd`（全部后端）、`fst`（Verilator）与 `fsdb`（VCS + Verdi PLI）
+- 通过 `set_trace()` 支持波形追踪 profile：`vcd`（全部后端）、`fst`（Verilator）与 `fsdb`（VCS + Verdi PLI）
 - 生成 filelist（`.f`），方便对接其他仿真器或工具
 - IP 包是普通的 xmake 库工程，按源码安装；源码在 IP 工程中显式声明，include 目录和宏定义使用标准 target 接口
 
@@ -52,6 +52,8 @@ add_addons("sv-devel")
 set_project("hello-sv")
 set_version("0.1.0")
 
+includes("@addon/sv-devel/sv")
+
 package("svip_counter")
     set_sourcedir(path.join(os.scriptdir(), "ip"))
     on_install(function (package)
@@ -65,7 +67,7 @@ target("tb")
     add_rules("@addon/sv-devel/binary")
     add_files("src/*.sv")
     add_packages("svip_counter")
-    add_values("sv.top", "tb")
+    set_top("tb")
     set_languages("v1800-2012")
 ```
 
@@ -128,6 +130,8 @@ IP 包可以通过标准包 `add_deps()` 依赖其他 IP 包；xmake 会安装�
 同一工程中的库 target 可以通过 `add_deps()` 共享：
 
 ```lua
+includes("@addon/sv-devel/sv")
+
 target("counter")
     add_rules("@addon/sv-devel/library")
     add_files("rtl/counter.sv")
@@ -138,7 +142,7 @@ target("tb")
     add_rules("@addon/sv-devel/binary")
     add_files("src/tb.sv")
     add_deps("counter")
-    add_values("sv.top", "tb")
+    set_top("tb")
 ```
 
 binary target 会按依赖顺序递归收集使用 library 规则的依赖 target 的 `.sv`/`.v` 源码，并放在自身源码之前编译。所有依赖的公开/interface include 目录和宏定义都会按标准 xmake `add_deps()` 语义继承。循环依赖由 xmake 报错。无需再通过 `add_files()` 手动把依赖源码添加到使用方 target。
@@ -150,6 +154,8 @@ binary target 会按依赖顺序递归收集使用 library 规则的依赖 targe
 同工程的动态库 target 按普通 xmake C/C++ target 声明，并通过 `add_deps()` 添加到仿真 target：
 
 ```lua
+includes("@addon/sv-devel/sv")
+
 target("dpi_lib")
     set_kind("shared")
     add_files("dpi/*.c", "dpi/*.cpp")
@@ -158,8 +164,8 @@ target("tb")
     add_rules("@addon/sv-devel/binary")
     add_files("src/tb.sv")
     add_deps("dpi_lib")
-    add_values("sv.top", "tb")
-    add_values("sv.simulator", "vcs")
+    set_top("tb")
+    set_simulator("vcs")
 ```
 
 动态库由普通 xmake C/C++ 工具链（例如外部 `gcc` / `g++`）编译，并以 `-sv_lib <path>` 的形式传给 `simv`，因此 SystemVerilog 源码可以直接用 `import "DPI-C"` 声明其中的函数，不需要专门的 DPI 规则。如果 C/C++ 代码需要包含 `svdpi.h`，按通常方式把 `$VCS_HOME/include` 加入 include 目录即可。
@@ -175,33 +181,21 @@ target("svip_dpi")
 使用方通过标准包依赖引入：
 
 ```lua
+includes("@addon/sv-devel/sv")
+
 target("tb")
     add_rules("@addon/sv-devel/binary")
     add_files("src/tb.sv")
     add_packages("svip_dpi")
-    add_values("sv.simulator", "vcs")
+    set_top("tb")
+    set_simulator("vcs")
 ```
 
 addon 会自动发现包安装到 `lib/`、`bin/` 或包安装目录下的动态库，因此包的 `on_install` 中直接调用外部 `gcc` 编译并安装动态库的方式同样支持。
 
-## 配置项
+## 配置 API
 
-| 配置项 | 默认值 | 说明 |
-| --- | --- | --- |
-| `sv.simulator` | `iverilog` | 仿真后端：`iverilog`、`verilator` 或 `vcs` |
-| `sv.top` | - | 顶层模块；verilator 必需，iverilog 可选（`-s`），vcs 可选（`-top`） |
-| `sv.flags` | - | 传给仿真器的额外参数，可多次添加 |
-| `sv.plusargs` | - | `xmake run` 时传给仿真的 plusargs（在命令行参数之前） |
-| `sv.timing` | `true` | 给 verilator 传 `--timing`（仿真 `#delay` 必需） |
-| `sv.filelist` | `true` | 在 target 的 variant 目录生成 `<target>.f` |
-| `sv.trace` | `none` | 波形追踪 profile：`none`、`vcd`、`fst` 或 `fsdb` |
-| `sv.verdi_home` | - | VCS `fsdb` 追踪使用的 Verdi 安装根目录；默认回退到 `$VERDI_HOME` / `$NOVAS_HOME` |
-
-`sv.flags` 会原样传给所选仿真器；后端专用参数可以在 `xmake.lua` 中按条件设置。
-
-### 类型化配置接口
-
-上面的 `sv.*` 配置项也可以通过更明确的 target 接口设置。在 `xmake.lua` 中引入一次 addon 接口文件，然后在 target 中使用 `set_simulator`、`set_top` 等：
+在 `xmake.lua` 中引入一次 addon 接口文件，然后使用类型化的 target 接口配置：
 
 ```lua
 includes("@addon/sv-devel/sv")
@@ -214,38 +208,33 @@ target("tb")
     set_top("tb")
     add_plusargs("+VERBOSE")
     add_svflags("-debug_access+all")
+    set_timing(true)
+    set_filelist(true)
     set_trace("vcd")
+    set_verdi_home("/opt/synopsys/verdi")
 end
 ```
 
-| 接口 | 等价配置项 |
-| --- | --- |
-| `set_simulator(name)` | `set_values("sv.simulator", name)` |
-| `set_top(name)` | `set_values("sv.top", name)` |
-| `add_plusargs(...)` | `add_values("sv.plusargs", ...)` |
-| `add_svflags(...)` | `add_values("sv.flags", ...)` |
-| `set_timing(enabled)` | `set_values("sv.timing", enabled)` |
-| `set_filelist(enabled)` | `set_values("sv.filelist", enabled)` |
-| `set_trace(profile)` | `set_values("sv.trace", profile)` |
+| 接口 | 默认值 | 说明 |
+| --- | --- | --- |
+| `set_simulator(name)` | `iverilog` | 仿真后端：`iverilog`、`verilator` 或 `vcs` |
+| `set_top(name)` | - | 顶层模块；verilator 必需，iverilog 可选（`-s`），vcs 可选（`-top`） |
+| `add_svflags(...)` | - | 传给仿真器的额外参数，可多次添加 |
+| `add_plusargs(...)` | - | `xmake run` 时传给仿真的 plusargs（在命令行参数之前） |
+| `set_timing(enabled)` | `true` | 给 verilator 传 `--timing`（仿真 `#delay` 必需） |
+| `set_filelist(enabled)` | `true` | 在 target 的 variant 目录生成 `<target>.f` |
+| `set_trace(profile)` | `none` | 波形追踪 profile：`none`、`vcd`、`fst` 或 `fsdb` |
+| `set_verdi_home(path)` | - | VCS `fsdb` 追踪使用的 Verdi 安装根目录；默认回退到 `$VERDI_HOME` / `$NOVAS_HOME` |
 
-这些接口属于 target 作用域，但 xmake 也允许在全局作用域中调用它们，为所有 target 设置项目级默认值；同一配置项在 target 中的设置会覆盖全局设置。没有引入接口文件时，仍然可以使用通用的 `add_values()` 方式。
+`add_svflags()` 会原样传给所选仿真器；后端专用参数可以在 `xmake.lua` 中按条件设置。
 
-```lua
-target("tb")
-    add_rules("@addon/sv-devel/binary")
-    add_files("src/*.sv")
-    add_packages("svip_counter", "uvm")
-    add_values("sv.simulator", "verilator")
-    add_values("sv.top", "tb")
-    add_values("sv.plusargs", "+VERBOSE")
-    add_values("sv.trace", "vcd")
-```
+这些接口属于 target 作用域，但 xmake 也允许在全局作用域中调用它们，为所有 target 设置项目级默认值；同一配置项在 target 中的设置会覆盖全局设置。
 
 语言版本使用 `set_languages("v1800-2012")`；未设置时默认使用 `v1800-2012`。target 上通过 `add_defines()` / `add_includedirs()` 设置的宏和 include 目录同样会传给仿真器，IP 包导出的也会一并传入。
 
 ## 波形追踪
 
-通过 `sv.trace`（或 `set_trace`）选择波形追踪 profile：
+通过 `set_trace()` 选择波形追踪 profile：
 
 | profile | iverilog | verilator | vcs | 说明 |
 | --- | --- | --- | --- | --- |
@@ -257,16 +246,18 @@ target("tb")
 - 启用 profile 时会自动定义 `SV_TRACE`，以及对应的 `SV_TRACE_VCD`、`SV_TRACE_FST` 或 `SV_TRACE_FSDB`。这些宏会传给所有源码并写入 filelist，testbench 可以用 `` `ifdef `` 包住 dump 调用。
 - trace 会参与构建 variant key：`<profile>`。与 C++ 编译器/工具链类似，仿真器后端不是 variant 维度，而是每个 target 单独选择的配置。仿真器工作目录、语法检查缓存和 filelist 放在 `<autogen>/sv/<simulator>/<profile>/` 下，最终仿真可执行文件放在 `<targetdir>/sv/<profile>/`（例如 `build/linux/x86_64/release/sv/vcd/tb_trace.vvp`），因此切换同一个 target 的 trace profile 会产出不同的构建产物而不会覆盖旧文件，不同 trace profile 的 target 也可以共存。
 - Verilator 在 `vcd` 下传 `--trace`，在 `fst` 下传 `--trace-fst`；VCS 的 `vcd` 不需要额外参数。
-- VCS 的 `fsdb` 会传 `-debug_access+all` 以及 Verdi PLI（`-P novas.tab pli.a`）。Verdi 根目录按 `sv.verdi_home`、`$VERDI_HOME`、`$NOVAS_HOME` 的顺序读取，目录下需要存在 `share/PLI/VCS/LINUX64/novas.tab` 和 `pli.a`。testbench 需要用 `$fsdbDumpfile` / `$fsdbDumpvars`（可用 `SV_TRACE_FSDB` 保护）。
+- VCS 的 `fsdb` 会传 `-debug_access+all` 以及 Verdi PLI（`-P novas.tab pli.a`）。Verdi 根目录按 `set_verdi_home()`、`$VERDI_HOME`、`$NOVAS_HOME` 的顺序读取，目录下需要存在 `share/PLI/VCS/LINUX64/novas.tab` 和 `pli.a`。testbench 需要用 `$fsdbDumpfile` / `$fsdbDumpvars`（可用 `SV_TRACE_FSDB` 保护）。
 - 所选后端不支持的 profile 会在加载 target 时报错。
 
 ```lua
+includes("@addon/sv-devel/sv")
+
 target("tb_trace")
     add_rules("@addon/sv-devel/binary")
     add_files("src/*.sv")
-    add_values("sv.simulator", "vcs")
-    add_values("sv.top", "tb")
-    add_values("sv.trace", "fsdb")
+    set_simulator("vcs")
+    set_top("tb")
+    set_trace("fsdb")
 end
 ```
 
@@ -293,7 +284,7 @@ cat build/.gens/tb/linux/x86_64/release/sv/verilator/none/tb.f
 /path/to/project/src/tb.sv
 ```
 
-可以通过 `add_values("sv.filelist", false)` 关闭。
+可以通过 `set_filelist(false)` 关闭。
 
 ## 开发
 

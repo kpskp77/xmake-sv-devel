@@ -54,7 +54,7 @@ function build(target, batchcmds, opt, sources)
     table.insert(argv, "-I" .. dir)
   end
 
-  local top = config.value(target, "sv.top")
+  local top = config.value(target, "top")
   if top then table.insert(argv, "-s" .. top) end
 
   table.join2(argv, config.flags(target))
