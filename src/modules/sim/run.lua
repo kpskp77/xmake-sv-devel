@@ -17,6 +17,8 @@
 -- @file        modules/sim/run.lua
 
 import("core.base.option")
+import("devel.debugger")
+import("private.action.run.runenvs")
 
 local config = import("@self.sim.config", { anonymous = true })
 local tools = import("@self.sim.tools", { anonymous = true })
@@ -46,10 +48,22 @@ function command(target, runargs)
   return targetfile, args
 end
 
--- run the simulation executable
+-- run the simulation executable, matching xmake's native binary run behavior:
+-- workdir (-w/set_rundir), runenvs, --detach and --debug are all honored
 function run(target)
   local program, argv = command(target, option.get("arguments") or target:get("runargs"))
-  os.execv(program, argv)
+  local rundir = target:rundir()
+  local addenvs, setenvs = runenvs.make(target)
+  if option.get("debug") then
+    debugger.run(program, argv, { curdir = rundir, addenvs = addenvs, setenvs = setenvs })
+  else
+    os.execv(program, argv, {
+      curdir = rundir,
+      detach = option.get("detach"),
+      addenvs = addenvs,
+      setenvs = setenvs,
+    })
+  end
 end
 
 -- run the simulation executable with capture options (used by xmake test)
