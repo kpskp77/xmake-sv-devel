@@ -31,9 +31,9 @@ local _LANGUAGES = {
   ["v1800-2023"] = "+1800-2023ext+v",
 }
 
--- get the trace flags of verilator
-local function _trace_flags(target)
-  local profile = config.trace(target)
+-- get the waveform flags of verilator
+local function _waveform_flags(target)
+  local profile = config.waveform(target)
   if profile == "vcd" then return { "--trace" } end
   if profile == "fst" then return { "--trace-fst" } end
   return {}
@@ -55,7 +55,7 @@ function build(target, batchcmds, opt, sources)
   local targetfile = config.absolute(target:targetfile())
   local mdir = config.absolute(path.join(config.variant_dir(target), "verilator"))
   local argv = { "--binary", "--top-module", top, "--Mdir", mdir, "-o", targetfile, "-Wno-fatal" }
-  table.join2(argv, _trace_flags(target))
+  table.join2(argv, _waveform_flags(target))
   if config.value_boolean(target, "timing", true) then table.insert(argv, "--timing") end
 
   local language = config.language(target)
@@ -103,7 +103,7 @@ function check(target, batchcmds, opt, sources)
     "--top-module",
     "sv_devel_syntax_check_top",
   }
-  table.join2(argv, _trace_flags(target))
+  table.join2(argv, _waveform_flags(target))
 
   local language = config.language(target)
   local flag = _LANGUAGES[language]

@@ -1,7 +1,7 @@
 set_project("sv-deps")
 set_version("0.1.0")
 
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 set_simulator(os.getenv("SV_TEST_SIMULATOR") or "iverilog")
 

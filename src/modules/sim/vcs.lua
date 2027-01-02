@@ -34,18 +34,13 @@ local _LANGUAGES = {
   ["v1800-2023"] = "-sverilog",
 }
 
--- get the trace flags of vcs
-local function _trace_flags(target)
-  if config.trace(target) ~= "fsdb" then return {} end
-  local home = config.value(target, "verdi_home")
-  if home and home ~= "" then
-    home = config.absolute(home)
-  else
-    home = os.getenv("VERDI_HOME")
-  end
+-- get the waveform flags of vcs
+local function _waveform_flags(target)
+  if config.waveform(target) ~= "fsdb" then return {} end
+  local home = os.getenv("VERDI_HOME")
   if not home or home == "" then home = os.getenv("NOVAS_HOME") end
   if not home or home == "" then
-    raise("sv-devel: fsdb trace requires Verdi, please set VERDI_HOME or call set_verdi_home()")
+    raise("sv-devel: fsdb waveform requires Verdi, please set VERDI_HOME or NOVAS_HOME")
   end
   for _, dir in ipairs({
     path.join(home, "share", "PLI", "VCS", "LINUX64"),
@@ -67,7 +62,7 @@ function build(target, batchcmds, opt, sources)
   local targetfile = config.absolute(target:targetfile())
   local mdir = config.absolute(path.join(config.variant_dir(target), "vcs"))
   local argv = { "-full64", "-timescale=1ns/1ps", "-Mdir=" .. mdir, "-o", targetfile }
-  table.join2(argv, _trace_flags(target))
+  table.join2(argv, _waveform_flags(target))
 
   local language = config.language(target)
   local flag = _LANGUAGES[language]
@@ -114,7 +109,7 @@ function check(target, batchcmds, opt, sources)
   local mdir = config.absolute(path.join(config.check_dir(target), "vcs"))
   local output = config.absolute(path.join(config.check_dir(target), target:name() .. ".simv"))
   local argv = { "-full64", "-parse_only", "-timescale=1ns/1ps", "-Mdir=" .. mdir, "-o", output }
-  table.join2(argv, _trace_flags(target))
+  table.join2(argv, _waveform_flags(target))
 
   local language = config.language(target)
   local flag = _LANGUAGES[language]

@@ -18,7 +18,7 @@
 -- scope is the target scope, they can also be called in the global scope to set
 -- defaults for all targets; a target-level call overrides the global one.
 --
---   includes("@addon/sv-devel/sv")
+--   includes("@addon/sv-devel/config")
 --
 --   target("tb")
 --       add_rules("@addon/sv-devel/binary")
@@ -27,7 +27,13 @@
 --       add_plusargs("+EXTRA")
 --   end
 --
--- @file        includes/sv/xmake.lua
+-- @file        includes/config/xmake.lua
+
+option("waveform", function()
+  set_default("none")
+  set_values("none", "vcd", "fst", "fsdb")
+  set_description("Set the waveform profile for SystemVerilog simulation")
+end)
 
 local prefix = "svdevel."
 
@@ -70,15 +76,9 @@ local apis = {
       end,
     },
     {
-      "target.set_trace",
+      "target.set_waveform",
       function(interp, profile)
-        interp:api_call("set_values", prefix .. "trace", profile)
-      end,
-    },
-    {
-      "target.set_verdi_home",
-      function(interp, home)
-        interp:api_call("set_values", prefix .. "verdi_home", home)
+        interp:api_call("set_values", prefix .. "waveform", profile)
       end,
     },
   },

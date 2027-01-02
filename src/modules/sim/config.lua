@@ -24,14 +24,14 @@ local variant = import("@self.sim.variant", { anonymous = true })
 local _DEFAULT_LANGUAGE = "v1800-2012"
 local _CONFIG_PREFIX = "svdevel."
 
-local _TRACE_PROFILES = {
+local _WAVEFORM_PROFILES = {
   none = true,
   vcd = true,
   fst = true,
   fsdb = true,
 }
 
-local _TRACE_SUPPORT = {
+local _WAVEFORM_SUPPORT = {
   iverilog = { none = true, vcd = true },
   verilator = { none = true, vcd = true, fst = true },
   vcs = { none = true, vcd = true, fsdb = true },
@@ -93,42 +93,43 @@ function language(target)
   return _DEFAULT_LANGUAGE
 end
 
--- get the normalized trace profile of the target
-function trace(target)
-  local value = _value(target, "trace")
+-- get the normalized waveform profile of the target
+function waveform(target)
+  local value = _value(target, "waveform")
+  if value == nil then value = get_config("waveform") end
   if value == nil or value == false then return "none" end
   if type(value) ~= "string" then
     raise(
-      "sv-devel: invalid trace profile '%s', expected one of: none, vcd, fst, fsdb",
+      "sv-devel: invalid waveform profile '%s', expected one of: none, vcd, fst, fsdb",
       tostring(value)
     )
   end
   value = value:lower()
-  if not _TRACE_PROFILES[value] then
-    raise("sv-devel: invalid trace profile '%s', expected one of: none, vcd, fst, fsdb", value)
+  if not _WAVEFORM_PROFILES[value] then
+    raise("sv-devel: invalid waveform profile '%s', expected one of: none, vcd, fst, fsdb", value)
   end
   return value
 end
 
--- get the trace defines derived from the trace profile
-function trace_defines(target)
-  local profile = trace(target)
+-- get the waveform defines derived from the waveform profile
+function waveform_defines(target)
+  local profile = waveform(target)
   if profile == "none" then return {} end
-  return { "SV_TRACE", "SV_TRACE_" .. profile:upper() }
+  return { "SV_WAVEFORM", "SV_WAVEFORM_" .. profile:upper() }
 end
 
--- validate that the simulator supports the requested trace profile
-function validate_trace(target)
+-- validate that the simulator supports the requested waveform profile
+function validate_waveform(target)
   local simulator = simulator(target)
-  local profile = trace(target)
-  local supported = _TRACE_SUPPORT[simulator]
+  local profile = waveform(target)
+  local supported = _WAVEFORM_SUPPORT[simulator]
   if not (supported and supported[profile]) then
     local profiles = {}
     for _, name in ipairs({ "none", "vcd", "fst", "fsdb" }) do
       if supported and supported[name] then table.insert(profiles, name) end
     end
     raise(
-      "sv-devel: trace profile '%s' is not supported by simulator '%s' (supported: %s)",
+      "sv-devel: waveform profile '%s' is not supported by simulator '%s' (supported: %s)",
       profile,
       simulator,
       table.concat(profiles, ", ")
@@ -156,7 +157,7 @@ function defines(target)
   for _, define in ipairs(target:data("sv.depdefines") or {}) do
     add(define)
   end
-  for _, define in ipairs(trace_defines(target)) do
+  for _, define in ipairs(waveform_defines(target)) do
     add(define)
   end
   return defines
@@ -265,12 +266,12 @@ end
 
 -- get the build variant key of the target
 function variant_key(target)
-  return variant.key(trace(target))
+  return variant.key(waveform(target))
 end
 
 -- get the build variant directory of the target
 function variant_dir(target)
-  return variant.dir(target, simulator(target), trace(target))
+  return variant.dir(target, simulator(target), waveform(target))
 end
 
 -- get the syntax check directory of the target

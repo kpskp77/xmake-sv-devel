@@ -16,12 +16,12 @@
 --
 -- @file        modules/sim/variant.lua
 
--- get the build variant key from the trace profile
-function key(trace)
-  return trace
+-- get the build variant key from the waveform profile
+function key(waveform)
+  return waveform
 end
 
 -- get the build variant directory under the target autogen directory
-function dir(target, simulator, trace)
-  return path.join(target:autogendir(), "sv", simulator, key(trace))
+function dir(target, simulator, waveform)
+  return path.join(target:autogendir(), "sv", simulator, key(waveform))
 end

@@ -43,7 +43,7 @@ function on_load(target)
 
   local simulator = config.simulator(target)
   target:data_set("sv.simulator", simulator)
-  config.validate_trace(target)
+  config.validate_waveform(target)
   local variant = config.variant_key(target)
   target:data_set("sv.variant", variant)
   if simulator == "iverilog" and not target:get("extension") then
@@ -61,7 +61,7 @@ function on_library_load(target)
 
   local simulator = config.simulator(target)
   target:data_set("sv.simulator", simulator)
-  config.validate_trace(target)
+  config.validate_waveform(target)
   target:data_set("sv.variant", config.variant_key(target))
   config.select_toolchain(target, simulator)
 end

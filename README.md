@@ -11,7 +11,7 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 - native C/C++ shared library targets, and packages that install dynamic libraries, can be loaded by VCS as DPI libraries
 - backends: [Icarus Verilog](https://steveicarus.github.io/iverilog/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` passes plusargs and command line arguments to the simulation
-- waveform tracing profiles via `set_trace()`: `vcd` (all backends), `fst` (Verilator) and `fsdb` (VCS with Verdi PLI)
+- waveform profiles via `set_waveform()`: `vcd` (all backends), `fst` (Verilator) and `fsdb` (VCS with Verdi PLI)
 - generates a file list (`.f`) for other simulators and tools
 - IP packages are ordinary xmake library projects installed from source; sources are declared explicitly in the IP project, include dirs and defines use standard target APIs
 
@@ -52,7 +52,7 @@ add_addons("sv-devel")
 set_project("hello-sv")
 set_version("0.1.0")
 
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 package("svip_counter")
     set_sourcedir(path.join(os.scriptdir(), "ip"))
@@ -130,7 +130,7 @@ IP packages can depend on other IP packages with the standard package `add_deps(
 A library target in the same project can be shared with `add_deps()`:
 
 ```lua
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 target("counter")
     add_rules("@addon/sv-devel/library")
@@ -154,7 +154,7 @@ A simulation target can load C/C++ shared libraries as DPI libraries at runtime.
 A local shared library target is declared as a normal xmake C/C++ target and added to the simulation target with `add_deps()`:
 
 ```lua
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 target("dpi_lib")
     set_kind("shared")
@@ -181,7 +181,7 @@ target("svip_dpi")
 Consumers use it with the standard package dependency:
 
 ```lua
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 target("tb")
     add_rules("@addon/sv-devel/binary")
@@ -198,7 +198,7 @@ The addon discovers dynamic libraries installed by each package (under `lib/`, `
 Include the addon API file once in `xmake.lua`, then configure targets with the typed target APIs:
 
 ```lua
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 target("tb")
     add_rules("@addon/sv-devel/binary")
@@ -210,8 +210,7 @@ target("tb")
     add_svflags("-debug_access+all")
     set_timing(true)
     set_filelist(true)
-    set_trace("vcd")
-    set_verdi_home("/opt/synopsys/verdi")
+    set_waveform("vcd")
 end
 ```
 
@@ -223,41 +222,48 @@ end
 | `add_plusargs(...)` | - | plusargs passed to `xmake run` before the CLI arguments |
 | `set_timing(enabled)` | `true` | pass `--timing` to verilator (needed for `#delays`) |
 | `set_filelist(enabled)` | `true` | generate `<target>.f` in the target variant directory |
-| `set_trace(profile)` | `none` | waveform trace profile: `none`, `vcd`, `fst` or `fsdb` |
-| `set_verdi_home(path)` | - | Verdi installation root for VCS `fsdb` tracing; falls back to `$VERDI_HOME` / `$NOVAS_HOME` |
+| `set_waveform(profile)` | `none` | waveform profile: `none`, `vcd`, `fst` or `fsdb` |
 
 `add_svflags()` values are passed through to the selected simulator unchanged; set them conditionally in `xmake.lua` if a flag is specific to one backend.
 
 These are target-scoped APIs, but xmake also allows them in the global scope to set project-wide defaults for all targets; a target-level call overrides the corresponding global value.
 
+The addon also declares the xmake option `waveform` (without the `sv_` prefix), used as the default for targets that do not call `set_waveform()`:
+
+```console
+xmake f --waveform=vcd
+```
+
+The precedence is `set_waveform()` > `--waveform` > `none`.
+
 Language selection uses `set_languages("v1800-2012")`; when no language is set, `v1800-2012` is used. Defines and include directories set with `add_defines()` / `add_includedirs()` on the target are passed to the simulator as well, and so are the ones exported by the IP packages.
 
-## Waveform tracing
+## Waveform profiles
 
-Call `set_trace()` to select a waveform trace profile:
+Call `set_waveform()` to select a waveform profile:
 
 | profile | iverilog | verilator | vcs | notes |
 | --- | --- | --- | --- | --- |
-| `none` (default) | yes | yes | yes | tracing disabled |
+| `none` (default) | yes | yes | yes | waveform dumping disabled |
 | `vcd` | yes | yes | yes | standard value change dump |
 | `fst` | - | yes | - | verilator `--trace-fst` |
 | `fsdb` | - | - | yes | requires Verdi PLI |
 
-- Enabled profiles define `SV_TRACE`, plus `SV_TRACE_VCD`, `SV_TRACE_FST` or `SV_TRACE_FSDB` for the selected profile. The defines are passed to all sources and included in the file list, so testbenches can guard their dump calls with `` `ifdef ``.
-- Trace is part of the build variant key: `<profile>`. As with a C++ compiler/toolchain, the simulator backend is not a variant dimension; it is selected per target. Simulator work directories, syntax check cache and file lists are placed under `<autogen>/sv/<simulator>/<profile>/`. The final simulation executable is placed in `<targetdir>/sv/<profile>/` (for example `build/linux/x86_64/release/sv/vcd/tb_trace.vvp`), so switching a target's trace profile produces a distinct artifact instead of overwriting the previous one, and targets with different trace profiles coexist.
+- Enabled profiles define `SV_WAVEFORM`, plus `SV_WAVEFORM_VCD`, `SV_WAVEFORM_FST` or `SV_WAVEFORM_FSDB` for the selected profile. The defines are passed to all sources and included in the file list, so testbenches can guard their dump calls with `` `ifdef ``.
+- The waveform profile is part of the build variant key: `<profile>`. As with a C++ compiler/toolchain, the simulator backend is not a variant dimension; it is selected per target. Simulator work directories, syntax check cache and file lists are placed under `<autogen>/sv/<simulator>/<profile>/`. The final simulation executable is placed in `<targetdir>/sv/<profile>/` (for example `build/linux/x86_64/release/sv/vcd/tb_waveform.vvp`), so switching a target's waveform profile produces a distinct artifact instead of overwriting the previous one, and targets with different waveform profiles coexist.
 - Verilator enables `--trace` for `vcd` and `--trace-fst` for `fst`. VCS `vcd` needs no extra flag.
-- VCS `fsdb` passes `-debug_access+all` and the Verdi PLI (`-P novas.tab pli.a`). The Verdi root is read from `set_verdi_home()`, `$VERDI_HOME` or `$NOVAS_HOME`, and must contain `share/PLI/VCS/LINUX64/novas.tab` and `pli.a`. The testbench must use `$fsdbDumpfile` / `$fsdbDumpvars` (guarded by `SV_TRACE_FSDB`).
+- VCS `fsdb` passes `-debug_access+all` and the Verdi PLI (`-P novas.tab pli.a`). The Verdi root is read from `$VERDI_HOME`, then `$NOVAS_HOME`, and must contain `share/PLI/VCS/LINUX64/novas.tab` and `pli.a`. The testbench must use `$fsdbDumpfile` / `$fsdbDumpvars` (guarded by `SV_WAVEFORM_FSDB`).
 - Unsupported profiles for the selected backend are rejected while loading the target.
 
 ```lua
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
-target("tb_trace")
+target("tb_waveform")
     add_rules("@addon/sv-devel/binary")
     add_files("src/*.sv")
     set_simulator("vcs")
     set_top("tb")
-    set_trace("fsdb")
+    set_waveform("fsdb")
 end
 ```
 
@@ -294,7 +300,7 @@ just format     # format Lua and xmake files
 just install    # install the addon into the xmake global directory
 ```
 
-The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for multi-level local `add_deps()` library targets; `packages` for multi-level package `add_deps()`; `mixed` for combined `add_deps()` and `add_packages()`; `dpi` for local and packaged C/C++ DPI shared libraries; `trace` for trace profiles, trace defines and variant coexistence), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped; the `dpi` case only runs with `vcs`). Nothing outside the temporary directory is touched.
+The `justfile` also provides `format-check`, `list` and `clean`. The tests install the addon into a temporary xmake global directory and copy every fixture project into a temporary directory. Fixture cases are organized by feature (`smoke` for package-backed simulation, plusargs and the file list; `deps` for multi-level local `add_deps()` library targets; `packages` for multi-level package `add_deps()`; `mixed` for combined `add_deps()` and `add_packages()`; `dpi` for local and packaged C/C++ DPI shared libraries; `waveform` for waveform profiles, waveform defines and variant coexistence), and every case is run with every available simulator (`iverilog`, `verilator`, `vcs`; unavailable simulators are skipped; the `dpi` case only runs with `vcs`). Nothing outside the temporary directory is touched.
 
 Layout:
 
@@ -302,9 +308,9 @@ Layout:
 addon.lua                            the addon manifest (set_sourcedir("src"))
 src/rules/sv-devel/xmake.lua         rule("@addon/sv-devel/binary") and rule("@addon/sv-devel/library")
 src/modules/sim.lua                  IP package metadata, dependency collection, build and run
-src/modules/sim/variant.lua          simulator/trace build variant key and directory helpers
+src/modules/sim/variant.lua          simulator/waveform build variant key and directory helpers
 src/toolchains/vcs/xmake.lua         the Synopsys VCS toolchain
-src/includes/sv/xmake.lua            typed target configuration APIs
+src/includes/config/xmake.lua            typed target configuration APIs
 tests/                               test runner and fixture projects (not installed)
 ```
 
@@ -312,7 +318,7 @@ tests/                               test runner and fixture projects (not insta
 
 - only simulation is supported; synthesis flows are not
 - DPI shared libraries are only supported by the `vcs` backend
-- trace profile support is backend-dependent: `fst` requires verilator, `fsdb` requires VCS with Verdi PLI
+- waveform profile support is backend-dependent: `fst` requires verilator, `fsdb` requires VCS with Verdi PLI
 - verilator support uses `--binary`, so a C++ toolchain must be available
 - IP sources are compiled once per target, there is no shared IP object cache yet
 - IP packages are installed from source; prebuilt IP package installation is not supported yet

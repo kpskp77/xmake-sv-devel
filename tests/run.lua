@@ -154,7 +154,7 @@ function _available(tool)
   return info and info.program ~= nil
 end
 
-local function _trace_check(dir, simulator, label)
+local function _waveform_check(dir, simulator, label)
   local variants = { "none", "vcd" }
   if simulator == "verilator" then table.insert(variants, "fst") end
   for _, variant in ipairs(variants) do
@@ -162,7 +162,7 @@ local function _trace_check(dir, simulator, label)
     assert(#files > 0, label .. ": the " .. variant .. " file list was not generated")
     local filename = "tb"
     if variant == "vcd" then
-      filename = "tb_trace"
+      filename = "tb_waveform"
     elseif variant == "fst" then
       filename = "tb_fst"
     end
@@ -173,8 +173,8 @@ local function _trace_check(dir, simulator, label)
       label .. ": the " .. variant .. " simulation executable was not generated"
     )
   end
-  for _, wave in ipairs({ "trace_tb.vcd", "trace_tb.fst" }) do
-    if wave == "trace_tb.fst" and simulator ~= "verilator" then
+  for _, wave in ipairs({ "waveform_tb.vcd", "waveform_tb.fst" }) do
+    if wave == "waveform_tb.fst" and simulator ~= "verilator" then
       -- fst is only enabled for verilator
     else
       local found = os.isfile(path.join(dir, wave))
@@ -182,6 +182,22 @@ local function _trace_check(dir, simulator, label)
       assert(found, label .. ": the waveform file " .. wave .. " was not generated")
     end
   end
+  -- the CLI option applies when the target does not call set_waveform()
+  _xmake({ "f", "-y", "--waveform=vcd" }, dir, simulator)
+  _xmake({ "build", "-y", "tb" }, dir, simulator)
+  local out = _xmake({ "run", "-y", "tb" }, dir, simulator, true)
+  assert(
+    out:find("waveform_tb: vcd", 1, true),
+    label .. ": --waveform=vcd was not applied to default target:\n" .. out
+  )
+  -- an explicit set_waveform() overrides the CLI option
+  _xmake({ "f", "-y", "--waveform=none" }, dir, simulator)
+  _xmake({ "build", "-y", "tb_waveform" }, dir, simulator)
+  out = _xmake({ "run", "-y", "tb_waveform" }, dir, simulator, true)
+  assert(
+    out:find("waveform_tb: vcd", 1, true),
+    label .. ": set_waveform() did not override --waveform:\n" .. out
+  )
 end
 
 function main(...)
@@ -202,13 +218,13 @@ function main(...)
     { name = "mixed", marker = "mixed_tb: done" },
     { name = "dpi", marker = "dpi_tb: done", simulators = { vcs = true } },
     {
-      name = "trace",
-      marker = "trace_tb: none",
+      name = "waveform",
+      marker = "waveform_tb: none",
       extra_runs = {
-        { target = "tb_trace", marker = "trace_tb: vcd" },
-        { target = "tb_fst", marker = "trace_tb: fst", simulators = { verilator = true } },
+        { target = "tb_waveform", marker = "waveform_tb: vcd" },
+        { target = "tb_fst", marker = "waveform_tb: fst", simulators = { verilator = true } },
       },
-      check = _trace_check,
+      check = _waveform_check,
     },
   }
   local simulators = { "iverilog", "verilator", "vcs" }

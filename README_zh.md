@@ -11,7 +11,7 @@
 - 原生 C/C++ 动态库 target 以及安装了动态库的包可以由 VCS 作为 DPI 动态库加载
 - 后端支持 [Icarus Verilog](https://steveicarus.github.io/iverilog/)、[Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）与 [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
 - `xmake run` 会把 plusargs 和命令行参数传给仿真
-- 通过 `set_trace()` 支持波形追踪 profile：`vcd`（全部后端）、`fst`（Verilator）与 `fsdb`（VCS + Verdi PLI）
+- 通过 `set_waveform()` 支持波形 profile：`vcd`（全部后端）、`fst`（Verilator）与 `fsdb`（VCS + Verdi PLI）
 - 生成 filelist（`.f`），方便对接其他仿真器或工具
 - IP 包是普通的 xmake 库工程，按源码安装；源码在 IP 工程中显式声明，include 目录和宏定义使用标准 target 接口
 
@@ -52,7 +52,7 @@ add_addons("sv-devel")
 set_project("hello-sv")
 set_version("0.1.0")
 
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 package("svip_counter")
     set_sourcedir(path.join(os.scriptdir(), "ip"))
@@ -130,7 +130,7 @@ IP 包可以通过标准包 `add_deps()` 依赖其他 IP 包；xmake 会安装�
 同一工程中的库 target 可以通过 `add_deps()` 共享：
 
 ```lua
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 target("counter")
     add_rules("@addon/sv-devel/library")
@@ -154,7 +154,7 @@ binary target 会按依赖顺序递归收集使用 library 规则的依赖 targe
 同工程的动态库 target 按普通 xmake C/C++ target 声明，并通过 `add_deps()` 添加到仿真 target：
 
 ```lua
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 target("dpi_lib")
     set_kind("shared")
@@ -181,7 +181,7 @@ target("svip_dpi")
 使用方通过标准包依赖引入：
 
 ```lua
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 target("tb")
     add_rules("@addon/sv-devel/binary")
@@ -198,7 +198,7 @@ addon 会自动发现包安装到 `lib/`、`bin/` 或包安装目录下的动态
 在 `xmake.lua` 中引入一次 addon 接口文件，然后使用类型化的 target 接口配置：
 
 ```lua
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
 target("tb")
     add_rules("@addon/sv-devel/binary")
@@ -210,8 +210,7 @@ target("tb")
     add_svflags("-debug_access+all")
     set_timing(true)
     set_filelist(true)
-    set_trace("vcd")
-    set_verdi_home("/opt/synopsys/verdi")
+    set_waveform("vcd")
 end
 ```
 
@@ -223,41 +222,48 @@ end
 | `add_plusargs(...)` | - | `xmake run` 时传给仿真的 plusargs（在命令行参数之前） |
 | `set_timing(enabled)` | `true` | 给 verilator 传 `--timing`（仿真 `#delay` 必需） |
 | `set_filelist(enabled)` | `true` | 在 target 的 variant 目录生成 `<target>.f` |
-| `set_trace(profile)` | `none` | 波形追踪 profile：`none`、`vcd`、`fst` 或 `fsdb` |
-| `set_verdi_home(path)` | - | VCS `fsdb` 追踪使用的 Verdi 安装根目录；默认回退到 `$VERDI_HOME` / `$NOVAS_HOME` |
+| `set_waveform(profile)` | `none` | 波形 profile：`none`、`vcd`、`fst` 或 `fsdb` |
 
 `add_svflags()` 会原样传给所选仿真器；后端专用参数可以在 `xmake.lua` 中按条件设置。
 
 这些接口属于 target 作用域，但 xmake 也允许在全局作用域中调用它们，为所有 target 设置项目级默认值；同一配置项在 target 中的设置会覆盖全局设置。
 
+addon 还声明了 xmake 选项 `waveform`（不带 `sv_` 前缀），用于未调用 `set_waveform()` 的 target 的默认值：
+
+```console
+xmake f --waveform=vcd
+```
+
+优先级为 `set_waveform()` > `--waveform` > `none`。
+
 语言版本使用 `set_languages("v1800-2012")`；未设置时默认使用 `v1800-2012`。target 上通过 `add_defines()` / `add_includedirs()` 设置的宏和 include 目录同样会传给仿真器，IP 包导出的也会一并传入。
 
-## 波形追踪
+## 波形 profile
 
-通过 `set_trace()` 选择波形追踪 profile：
+通过 `set_waveform()` 选择波形 profile：
 
 | profile | iverilog | verilator | vcs | 说明 |
 | --- | --- | --- | --- | --- |
-| `none`（默认） | 支持 | 支持 | 支持 | 不开启追踪 |
+| `none`（默认） | 支持 | 支持 | 支持 | 不开启波形 dump |
 | `vcd` | 支持 | 支持 | 支持 | 标准值变化转储 |
 | `fst` | - | 支持 | - | verilator `--trace-fst` |
 | `fsdb` | - | - | 支持 | 需要 Verdi PLI |
 
-- 启用 profile 时会自动定义 `SV_TRACE`，以及对应的 `SV_TRACE_VCD`、`SV_TRACE_FST` 或 `SV_TRACE_FSDB`。这些宏会传给所有源码并写入 filelist，testbench 可以用 `` `ifdef `` 包住 dump 调用。
-- trace 会参与构建 variant key：`<profile>`。与 C++ 编译器/工具链类似，仿真器后端不是 variant 维度，而是每个 target 单独选择的配置。仿真器工作目录、语法检查缓存和 filelist 放在 `<autogen>/sv/<simulator>/<profile>/` 下，最终仿真可执行文件放在 `<targetdir>/sv/<profile>/`（例如 `build/linux/x86_64/release/sv/vcd/tb_trace.vvp`），因此切换同一个 target 的 trace profile 会产出不同的构建产物而不会覆盖旧文件，不同 trace profile 的 target 也可以共存。
+- 启用 profile 时会自动定义 `SV_WAVEFORM`，以及对应的 `SV_WAVEFORM_VCD`、`SV_WAVEFORM_FST` 或 `SV_WAVEFORM_FSDB`。这些宏会传给所有源码并写入 filelist，testbench 可以用 `` `ifdef `` 包住 dump 调用。
+- 波形 profile 会参与构建 variant key：`<profile>`。与 C++ 编译器/工具链类似，仿真器后端不是 variant 维度，而是每个 target 单独选择的配置。仿真器工作目录、语法检查缓存和 filelist 放在 `<autogen>/sv/<simulator>/<profile>/` 下，最终仿真可执行文件放在 `<targetdir>/sv/<profile>/`（例如 `build/linux/x86_64/release/sv/vcd/tb_waveform.vvp`），因此切换同一个 target 的波形 profile 会产出不同的构建产物而不会覆盖旧文件，不同波形 profile 的 target 也可以共存。
 - Verilator 在 `vcd` 下传 `--trace`，在 `fst` 下传 `--trace-fst`；VCS 的 `vcd` 不需要额外参数。
-- VCS 的 `fsdb` 会传 `-debug_access+all` 以及 Verdi PLI（`-P novas.tab pli.a`）。Verdi 根目录按 `set_verdi_home()`、`$VERDI_HOME`、`$NOVAS_HOME` 的顺序读取，目录下需要存在 `share/PLI/VCS/LINUX64/novas.tab` 和 `pli.a`。testbench 需要用 `$fsdbDumpfile` / `$fsdbDumpvars`（可用 `SV_TRACE_FSDB` 保护）。
+- VCS 的 `fsdb` 会传 `-debug_access+all` 以及 Verdi PLI（`-P novas.tab pli.a`）。Verdi 根目录按 `$VERDI_HOME`、`$NOVAS_HOME` 的顺序读取，目录下需要存在 `share/PLI/VCS/LINUX64/novas.tab` 和 `pli.a`。testbench 需要用 `$fsdbDumpfile` / `$fsdbDumpvars`（可用 `SV_WAVEFORM_FSDB` 保护）。
 - 所选后端不支持的 profile 会在加载 target 时报错。
 
 ```lua
-includes("@addon/sv-devel/sv")
+includes("@addon/sv-devel/config")
 
-target("tb_trace")
+target("tb_waveform")
     add_rules("@addon/sv-devel/binary")
     add_files("src/*.sv")
     set_simulator("vcs")
     set_top("tb")
-    set_trace("fsdb")
+    set_waveform("fsdb")
 end
 ```
 
@@ -294,7 +300,7 @@ just format     # 格式化 Lua 和 xmake 文件
 just install    # 把 addon 安装到 xmake 全局目录
 ```
 
-`justfile` 还提供 `format-check`、`list` 和 `clean`。测试会把 addon 安装到临时 xmake 全局目录，并把每个 fixture 工程复制到临时目录中。fixture 用例按照功能分类（`smoke` 覆盖源码包仿真、plusargs 和 filelist；`deps` 覆盖多级同工程 `add_deps()` 库 target；`packages` 覆盖多级包 `add_deps()`；`mixed` 覆盖 `add_deps()` 与 `add_packages()` 混合使用；`dpi` 覆盖本地与包形式的 C/C++ DPI 动态库；`trace` 覆盖 trace profile、trace 宏与 variant 共存），每个用例都会在所有可用的仿真器（`iverilog`、`verilator`、`vcs`，未安装的会跳过；`dpi` 用例只在 `vcs` 上运行）上运行。临时目录之外不会有任何改动。
+`justfile` 还提供 `format-check`、`list` 和 `clean`。测试会把 addon 安装到临时 xmake 全局目录，并把每个 fixture 工程复制到临时目录中。fixture 用例按照功能分类（`smoke` 覆盖源码包仿真、plusargs 和 filelist；`deps` 覆盖多级同工程 `add_deps()` 库 target；`packages` 覆盖多级包 `add_deps()`；`mixed` 覆盖 `add_deps()` 与 `add_packages()` 混合使用；`dpi` 覆盖本地与包形式的 C/C++ DPI 动态库；`waveform` 覆盖波形 profile、波形宏与 variant 共存），每个用例都会在所有可用的仿真器（`iverilog`、`verilator`、`vcs`，未安装的会跳过；`dpi` 用例只在 `vcs` 上运行）上运行。临时目录之外不会有任何改动。
 
 目录结构：
 
@@ -302,9 +308,9 @@ just install    # 把 addon 安装到 xmake 全局目录
 addon.lua                            addon 清单（set_sourcedir("src")）
 src/rules/sv-devel/xmake.lua         rule("@addon/sv-devel/binary") 与 rule("@addon/sv-devel/library")
 src/modules/sim.lua                  已安装 IP 包元数据、依赖收集、构建与运行
-src/modules/sim/variant.lua          仿真器/trace 构建 variant key 与目录辅助函数
+src/modules/sim/variant.lua          仿真器/waveform 构建 variant key 与目录辅助函数
 src/toolchains/vcs/xmake.lua         Synopsys VCS 工具链
-src/includes/sv/xmake.lua            类型化 target 配置接口
+src/includes/config/xmake.lua            类型化 target 配置接口
 tests/                               测试脚本与 fixture 工程（不会被安装）
 ```
 
@@ -312,7 +318,7 @@ tests/                               测试脚本与 fixture 工程（不会被�
 
 - 只支持仿真，暂不支持综合流程
 - DPI 动态库目前仅支持 `vcs` 后端
-- trace profile 支持取决于后端：`fst` 需要 verilator，`fsdb` 需要带 Verdi PLI 的 VCS
+- 波形 profile 支持取决于后端：`fst` 需要 verilator，`fsdb` 需要带 Verdi PLI 的 VCS
 - verilator 后端使用 `--binary`，因此需要可用的 C++ 工具链
 - IP 源码对每个 target 各编译一次，暂无共享的 IP 编译缓存
 - IP 包当前按源码安装，暂不支持预编译 IP 包安装流程
