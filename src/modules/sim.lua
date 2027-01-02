@@ -33,6 +33,11 @@ function write_metadata(installdir, info)
   metadata.write_metadata(installdir, info)
 end
 
+-- remove the package metadata from the package install directory
+function remove_metadata(installdir)
+  metadata.remove_metadata(installdir)
+end
+
 -- collect package and local dependency values after all targets are loaded
 function after_load(target)
   dependencies.after_load(target)

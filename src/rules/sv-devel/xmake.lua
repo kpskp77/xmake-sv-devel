@@ -77,11 +77,10 @@ rule("library", function()
     sim.after_load(target)
   end)
 
-  on_install(function(target)
-    import("@self.sim")
-
+  -- collect the installed files and the package metadata of the library
+  local function _collect(sim, target, opt)
+    opt = opt or {}
     local projectdir = os.projectdir()
-    local installdir = target:installdir()
 
     -- convert a project path to a path relative to the project directory
     local function relative_path(p, what)
@@ -102,7 +101,9 @@ rule("library", function()
       local key = absolute:lower()
       if seen[key] then return end
       seen[key] = true
-      if not os.isfile(absolute) then raise("sv-devel: file '%s' not found", file) end
+      if not opt.ignore_missing and not os.isfile(absolute) then
+        raise("sv-devel: file '%s' not found", file)
+      end
       table.insert(files, { absolute = absolute, relative = relative })
       if sim.is_source(relative) then table.insert(sources, relative) end
     end
@@ -142,17 +143,37 @@ rule("library", function()
     end
 
     table.sort(sources)
+    return files,
+      {
+        sources = sources,
+        includedirs = interface_dirs("includedirs"),
+        sysincludedirs = interface_dirs("sysincludedirs"),
+        defines = defines,
+      }
+  end
+
+  on_install(function(target)
+    import("@self.sim")
+
+    local files, metadata = _collect(sim, target)
+    local installdir = target:installdir()
     for _, file in ipairs(files) do
       local dst = path.join(installdir, file.relative)
       os.mkdir(path.directory(dst))
       os.cp(file.absolute, dst)
     end
+    sim.write_metadata(installdir, metadata)
+  end)
 
-    sim.write_metadata(installdir, {
-      sources = sources,
-      includedirs = interface_dirs("includedirs"),
-      sysincludedirs = interface_dirs("sysincludedirs"),
-      defines = defines,
-    })
+  on_uninstall(function(target)
+    import("@self.sim")
+    import("private.action.clean.remove_files")
+
+    local files = _collect(sim, target, { ignore_missing = true })
+    local installdir = target:installdir()
+    for _, file in ipairs(files) do
+      remove_files(path.join(installdir, file.relative), { emptydir = true })
+    end
+    sim.remove_metadata(installdir)
   end)
 end)

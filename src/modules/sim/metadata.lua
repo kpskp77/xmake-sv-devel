@@ -17,6 +17,7 @@
 -- @file        modules/sim/metadata.lua
 
 import("core.base.hashset")
+import("private.action.clean.remove_files")
 
 local _SOURCE_EXTS = hashset.of(".sv", ".v")
 
@@ -37,6 +38,11 @@ function write_metadata(installdir, metadata)
   local filepath = _metadata_path(installdir)
   os.mkdir(path.directory(filepath))
   io.writefile(filepath, string.serialize(metadata, { indent = true }))
+end
+
+-- remove the metadata file from the package install directory
+function remove_metadata(installdir)
+  remove_files(_metadata_path(installdir), { emptydir = true })
 end
 
 -- load the metadata file from the package install directory
