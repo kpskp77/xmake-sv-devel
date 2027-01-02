@@ -10,7 +10,7 @@
 - IP 包和同工程的 `add_deps()` 库 target 源码会自动参与编译，无需手动 `add_files()` 依赖源码
 - 原生 C/C++ 动态库 target 以及安装了动态库的包可以由 VCS 作为 DPI 动态库加载
 - 后端支持 [Icarus Verilog](https://steveicarus.github.io/iverilog/)、[Verilator](https://www.veripool.org/verilator/)（5.0+，`--binary`）与 [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
-- `xmake run` 会把 plusargs 和命令行参数传给仿真
+- `xmake run` 会把 plusargs 和命令行参数传给仿真，其余行为与原生 binary target 一致：`-w/--workdir`、`set_rundir()`、`add_runenvs()`/`set_runenvs()`、`--detach` 与 `--debug` 均照常工作
 - `xmake test` 复用同一条运行命令执行仿真测试，并支持输出、日志文件与 stderr 断言
 - 通过 `set_waveform()` 支持波形 profile：`vcd`（全部后端）、`fst`（Verilator）与 `fsdb`（VCS + Verdi PLI）
 - 生成 filelist（`.f`），方便对接其他仿真器或工具
@@ -91,7 +91,10 @@ end
 xmake                    # 生成并构建仿真程序
 xmake run tb             # 运行仿真
 xmake run tb -- +EXTRA   # 把 +EXTRA 传给仿真
+xmake run -w . tb        # 在指定工作目录下运行仿真
 ```
+
+`xmake run` 遵循 xmake 原生 binary 的运行语义：工作目录默认为仿真可执行文件所在目录，可用 `-w/--workdir` 或 `set_rundir()` 修改；`add_runenvs()`/`set_runenvs()` 会被应用；`--detach`/`-d` 也照常支持。
 
 IP 包 `svip_counter` 是一个普通的 xmake 库工程，通过 `package.tools.xmake.install` 以源码方式安装到工程的包目录中。它会把自己的公开 include 目录、宏定义以及显式声明的源码一起安装，这些源码会和 `src/tb.sv` 一起编译进 `tb`。
 
@@ -120,7 +123,7 @@ target("svip_counter")
 end
 ```
 
-当前阶段该库规则按 header-only target 安装，不会产出编译后的库或仿真可执行文件，也不会执行语法检查或要求安装仿真器。源码通过 `add_files()` 显式声明，不会通过扫描源码目录发现文件；IP 工程下未声明的测试平台或其他无关文件不会被处理。该规则会把声明的文件复制到包安装目录，保持相对于 IP 工程的路径不变，同时为 addon 写入内部包元数据。安装包时 xmake 仍会执行标准的 configure、build 和 install 流程。
+当前阶段该库规则按 header-only target 安装，不会产出编译后的库或仿真可执行文件，也不会执行语法检查或要求安装仿真器。源码通过 `add_files()` 显式声明，不会通过扫描源码目录发现文件；IP 工程下未声明的测试平台或其他无关文件不会被处理。该规则会把声明的文件复制到包安装目录，保持相对于 IP 工程的路径不变，同时为 addon 写入内部包元数据；`xmake uninstall` 会将这些文件和元数据一并移除。安装包时 xmake 仍会执行标准的 configure、build 和 install 流程。
 
 只有 `add_includedirs(..., { public = true })`、`add_defines(..., { public = true })` 以及对应的 `interface` 形式会导出给使用该包的目标。公开 include 目录必须位于 IP 工程目录内；addon 会把它们解析为相对于包安装目录的路径，并与公开宏定义和已安装源码一起传给仿真器。生成的元数据位于包安装目录下的 `share/sv-devel/`，属于 addon 的内部产物。
 

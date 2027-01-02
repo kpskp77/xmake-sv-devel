@@ -10,7 +10,7 @@ SystemVerilog package management and simulation for [xmake](https://xmake.io), i
 - IP packages and local `add_deps()` library targets are compiled in automatically, no manual `add_files()` of dependency sources
 - native C/C++ shared library targets, and packages that install dynamic libraries, can be loaded by VCS as DPI libraries
 - backends: [Icarus Verilog](https://steveicarus.github.io/iverilog/), [Verilator](https://www.veripool.org/verilator/) (5.0+, `--binary`) and [Synopsys VCS](https://www.synopsys.com/verification/simulation/vcs.html)
-- `xmake run` passes plusargs and command line arguments to the simulation
+- `xmake run` passes plusargs and command line arguments to the simulation, and otherwise behaves like a native binary target: `-w/--workdir`, `set_rundir()`, `add_runenvs()`/`set_runenvs()`, `--detach` and `--debug` all work as usual
 - `xmake test` runs simulation test cases through the same run command, with output, log-file and stderr assertions
 - waveform profiles via `set_waveform()`: `vcd` (all backends), `fst` (Verilator) and `fsdb` (VCS with Verdi PLI)
 - generates a file list (`.f`) for other simulators and tools
@@ -91,7 +91,10 @@ end
 xmake            # elaborates and builds the simulation
 xmake run tb     # runs it
 xmake run tb -- +EXTRA   # passes +EXTRA to the simulation
+xmake run -w . tb        # runs it in the given working directory
 ```
+
+`xmake run` follows xmake's native binary run semantics: the working directory defaults to the directory of the simulation executable and can be changed with `-w/--workdir` or `set_rundir()`, `add_runenvs()`/`set_runenvs()` are applied, and `--detach`/`-d` are honored.
 
 The IP package `svip_counter` is an ordinary xmake library project installed from source into the project's package directory through `package.tools.xmake.install`. Its public include directory and define are installed together with its explicitly declared sources, and those sources are compiled into `tb` together with `src/tb.sv`.
 
@@ -120,7 +123,7 @@ target("svip_counter")
 end
 ```
 
-The library rule is installed as a header-only target and never produces a compiled library or simulation executable; it does not run a syntax check or require a simulator. Sources are declared explicitly with `add_files()`; nothing is discovered by scanning source directories. Testbenches or other unrelated files under the IP project are ignored unless declared. The rule copies the declared files into the package installdir, preserving their paths relative to the IP project, and writes internal package metadata for the addon. During package installation xmake still runs the normal configure, build and install flow.
+The library rule is installed as a header-only target and never produces a compiled library or simulation executable; it does not run a syntax check or require a simulator. Sources are declared explicitly with `add_files()`; nothing is discovered by scanning source directories. Testbenches or other unrelated files under the IP project are ignored unless declared. The rule copies the declared files into the package installdir, preserving their paths relative to the IP project, and writes internal package metadata for the addon; `xmake uninstall` removes them again. During package installation xmake still runs the normal configure, build and install flow.
 
 Only `add_includedirs(..., { public = true })`, `add_defines(..., { public = true })` and their `interface` variants are exported to consumer targets. Public include directories must be inside the IP project directory; the addon resolves them relative to the package installdir and passes them, together with the public defines and installed sources, to the simulator. The generated metadata lives under `share/sv-devel/` inside the package installdir and is an internal artifact of the addon.
 
