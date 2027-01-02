@@ -127,6 +127,21 @@ function _run_case(case, simulator)
     )
   end
 
+  -- `xmake run -w` runs the simulation in the given working directory
+  if case.workdir then
+    local workdir = path.join(dir, "workdir_probe")
+    os.mkdir(workdir)
+    local workdir_out = _xmake({ "run", "-y", "-w", workdir, "tb" }, dir, simulator, true)
+    assert(
+      workdir_out:find(case.marker, 1, true),
+      label .. ": the simulation did not finish in the given workdir:\n" .. workdir_out
+    )
+    assert(
+      os.isfile(path.join(workdir, "workdir_probe.txt")),
+      label .. ": the simulation did not run in the given workdir"
+    )
+  end
+
   for _, extra in ipairs(case.extra_runs or {}) do
     if not extra.simulators or extra.simulators[simulator] then
       _xmake({ "build", "-y", extra.target }, dir, simulator)
@@ -219,7 +234,7 @@ function main(...)
   print("    ok")
 
   local cases = {
-    { name = "smoke", marker = "counter_tb: done", plusargs = "counter_tb: extra" },
+    { name = "smoke", marker = "counter_tb: done", plusargs = "counter_tb: extra", workdir = true },
     { name = "deps", marker = "deps_tb: done" },
     { name = "packages", marker = "packages_tb: done" },
     { name = "mixed", marker = "mixed_tb: done" },

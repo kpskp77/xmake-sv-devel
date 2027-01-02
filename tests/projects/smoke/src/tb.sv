@@ -21,6 +21,10 @@ module tb;
     always #5 clk = ~clk;
 
     initial begin
+        integer probe;
+        probe = $fopen("workdir_probe.txt", "w");
+        $fwrite(probe, "counter_tb: probe\\n");
+        $fclose(probe);
         repeat (2) @(posedge clk);
         rst = 1'b0;
         en  = 1'b1;
